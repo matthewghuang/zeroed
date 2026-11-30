@@ -37,6 +37,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const categoryId = useId();
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory>();
   const [suggestion, setSuggestion] = useState<{ title: string; category: ExpenseCategory }>();
+  const [isCategorizing, setIsCategorizing] = useState(false);
   const suggestedCategory = suggestion?.title === title ? suggestion.category : undefined;
   const category = selectedCategory ?? expense?.category ?? suggestedCategory ?? "";
   const [amount, setAmount] = useState(expense?.amount ?? "");
@@ -90,6 +91,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     const controller = new AbortController();
     const { signal } = controller;
     const timer = window.setTimeout(async () => {
+      setIsCategorizing(true);
       try {
         await api.get("/api/auth/csrf", { signal });
         if (signal.aborted) return;
@@ -100,12 +102,15 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
         }
       } catch {
         // Classification is optional. The user can still choose a category or save.
+      } finally {
+        if (!signal.aborted) setIsCategorizing(false);
       }
     }, 900);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      setIsCategorizing(false);
     };
   }, [isEditing, selectedCategory, title]);
 
@@ -187,9 +192,14 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
                 {expenseCategories.map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
               <label htmlFor={categoryId} className="text-body-secondary">Category:</label>
-              <span className="visually-hidden" role="status">
-                {!selectedCategory && suggestedCategory && `Suggested category: ${suggestedCategory}.`}
-              </span>
+              <div className={isCategorizing ? "d-flex align-items-center gap-2 mt-2 small" : "visually-hidden"} role="status">
+                {isCategorizing ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm" aria-hidden="true" />
+                    <span>Categorizing…</span>
+                  </>
+                ) : !selectedCategory && suggestedCategory && `Suggested category: ${suggestedCategory}.`}
+              </div>
             </div>
             <div className="expense-amount-fields d-grid gap-2">
               <div className="form-floating">

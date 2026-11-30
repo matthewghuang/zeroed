@@ -53,6 +53,7 @@ describe("Automatic expense categorization", () => {
   const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   const title = (value: string) => fireEvent.change(screen.getByRole("textbox", { name: "Description:" }), { target: { value } });
   const category = () => screen.getByRole("combobox", { name: "Category:" });
+  const categorizing = () => screen.queryByText("Categorizing…");
 
   function renderNewExpense() {
     const user = { id: 1, email: "alice@example.com" };
@@ -84,7 +85,7 @@ describe("Automatic expense categorization", () => {
   });
 
   it("debounces eligible titles, fills the picker, and submits the suggestion", async () => {
-    post.mockResolvedValueOnce({ data: { category: "Transportation" } });
+    const finish = pendingSuggestion();
     renderNewExpense();
     title("  Ub  ");
     await advance(1000);
@@ -95,8 +96,13 @@ describe("Automatic expense categorization", () => {
     title("  Bus  ");
     await advance(899);
     expect(post).not.toHaveBeenCalled();
+    expect(categorizing()).not.toBeInTheDocument();
     await advance(1);
     expect(post).toHaveBeenCalledExactlyOnceWith(classifyPath, { title: "Bus" }, expect.anything());
+    expect(categorizing()).toBeVisible();
+    expect(category()).toBeEnabled();
+    await finish("Transportation");
+    expect(categorizing()).not.toBeInTheDocument();
     expect(category()).toHaveValue("Transportation");
 
     await submitExpense();
@@ -105,12 +111,15 @@ describe("Automatic expense categorization", () => {
 
   it("keeps the newest suggestion when responses arrive out of order", async () => {
     const finishOld = pendingSuggestion();
-    post.mockResolvedValueOnce({ data: { category: "Groceries" } });
+    const finishNew = pendingSuggestion();
     renderNewExpense();
     title("Netflix");
     await advance(900);
     title("Costco groceries");
+    expect(categorizing()).not.toBeInTheDocument();
     await advance(900);
+    expect(categorizing()).toBeVisible();
+    await finishNew("Groceries");
     expect(category()).toHaveValue("Groceries");
     await finishOld("Entertainment");
     expect(category()).toHaveValue("Groceries");
@@ -125,6 +134,7 @@ describe("Automatic expense categorization", () => {
     title("Netflix");
     await advance(900);
     fireEvent.change(category(), { target: { value: "Other" } });
+    expect(categorizing()).not.toBeInTheDocument();
     await finish("Entertainment");
     title("Costco groceries");
     await advance(900);
@@ -158,6 +168,7 @@ describe("Automatic expense categorization", () => {
       renderNewExpense();
       title("Restaurant");
       await advance(900);
+      expect(categorizing()).not.toBeInTheDocument();
       fireEvent.change(category(), { target: { value: "Dining" } });
       await submitExpense();
       expect(post).toHaveBeenCalledWith(savePath, expect.objectContaining({ category: "Dining" }));
