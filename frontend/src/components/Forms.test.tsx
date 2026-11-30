@@ -17,7 +17,7 @@ describe("Responsive forms and notifications", () => {
     vi.setSystemTime(new Date(2026, 10, 30, 23, 45));
     try {
       render(
-        <ExpenseForm groupId={1} baseCurrency="CAD" members={[]} expense={null} onExpenseCreated={vi.fn()} />,
+        <ExpenseForm groupId={1} baseCurrency="CAD" members={[]} currentUserEmail={null} expense={null} onExpenseCreated={vi.fn()} />,
       );
 
       expect(screen.getByLabelText("Expense date:")).toHaveValue("2026-11-30");

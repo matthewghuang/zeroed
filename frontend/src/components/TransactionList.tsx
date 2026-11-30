@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { type Expense, type GroupTransaction, type Payment } from "../api";
 import ErrorNotif from './ErrorNotif';
+import memberLabel from '../memberLabel';
 
 interface TransactionListProps {
     groupId: number;
     refreshKey: number;
+    currentUserEmail: string | null;
 }
 
 function TransactionAmount({ transaction }: { transaction: Expense | Payment }) {
@@ -27,12 +29,12 @@ function TransactionDate({ date }: { date: string }) {
     return <time dateTime={date} className="text-nowrap">{date}</time>;
 }
 
-function PaymentRow({ payment }: { payment: Payment }) {
+function PaymentRow({ payment, currentUserEmail }: { payment: Payment; currentUserEmail: string | null }) {
     return (
         <li className="transaction-list-item p-3 d-flex flex-column flex-sm-row justify-content-sm-between align-items-sm-center gap-2">
             <span className="text-break">
                 <span className="badge border border-secondary mb-1">Payment</span>
-                <span className="d-block">{payment.sender.email} paid {payment.recipient.email}</span>
+                <span className="d-block">{memberLabel(payment.sender.email, currentUserEmail)} paid {memberLabel(payment.recipient.email, currentUserEmail)}</span>
                 <small className="text-white-50 d-block"><TransactionDate date={payment.date} /></small>
                 {payment.note && <small className="text-white-50 d-block">{payment.note}</small>}
             </span>
@@ -41,7 +43,7 @@ function PaymentRow({ payment }: { payment: Payment }) {
     );
 }
 
-function TransactionList({ groupId, refreshKey }: TransactionListProps) {
+function TransactionList({ groupId, refreshKey, currentUserEmail }: TransactionListProps) {
     const [transactions, setTransactions] = useState<GroupTransaction[] | 'error' | null>(null);
 
     useEffect(() => {
@@ -68,7 +70,7 @@ function TransactionList({ groupId, refreshKey }: TransactionListProps) {
                 <ol role="list" aria-labelledby="group-transactions-heading" className="list-unstyled d-flex flex-column gap-2 mb-0">
                     {transactions.map((entry) => {
                         if (entry.type === 'payment') {
-                            return <PaymentRow key={`payment-${entry.payment.id}`} payment={entry.payment} />;
+                            return <PaymentRow key={`payment-${entry.payment.id}`} payment={entry.payment} currentUserEmail={currentUserEmail} />;
                         }
                         const expense = entry.expense;
                         return (
@@ -81,7 +83,7 @@ function TransactionList({ groupId, refreshKey }: TransactionListProps) {
                                     <span className="text-break">
                                         <span className="fw-semibold d-block mb-1">{expense.description}</span>
                                         <small className="text-white-50 d-block">
-                                            Paid by: {expense.paidBy.email}
+                                            Paid by: {memberLabel(expense.paidBy.email, currentUserEmail)}
                                             {expense.date && <> on <TransactionDate date={expense.date} /></>}
                                         </small>
                                     </span>

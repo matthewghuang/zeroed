@@ -108,7 +108,7 @@ describe("GroupPage responsive layout", () => {
     const save = dialog.getByRole("button", { name: "Record Payment" });
     expect(group).toHaveDisplayValue("Road Trip (CAD)");
     await dialog.findByRole("option", { name: "bob@example.com" });
-    expect(dialog.queryByRole("option", { name: "alice@example.com" })).not.toBeInTheDocument();
+    expect(within(recipient).queryByRole("option", { name: /^(You|alice@example\.com)$/ })).not.toBeInTheDocument();
     expect(save).toBeDisabled();
 
     await user.selectOptions(recipient, "11");
@@ -156,6 +156,14 @@ describe("GroupPage responsive layout", () => {
     const get = mockedApi.get.getMockImplementation()!;
     let remaining = "30.00";
     let payments: GroupTransaction[] = [];
+    const incomingPayment: GroupTransaction = {
+      type: "payment",
+      payment: {
+        id: 8, sender: roadTripMembers[0], recipient: roadTripMembers[1],
+        amount: "5.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "5.00",
+        exchangeRate: "1", date: "2026-11-26", rateDate: "2026-11-26", note: null,
+      },
+    };
     mockedApi.get.mockImplementation(async (url) => {
       if (url === "/api/groups/1/balances") {
         return balanceResponse(sampleGroups[0], remaining === "0.00" ? [] : [
@@ -165,7 +173,7 @@ describe("GroupPage responsive layout", () => {
           { userId: 11, paid: "60.00", owed: "30.00", net: remaining },
         ]);
       }
-      if (url === "/api/groups/1/transactions") return { data: [...payments, ...expenseTransactions(roadTripExpenses)] };
+      if (url === "/api/groups/1/transactions") return { data: [...payments, ...expenseTransactions(roadTripExpenses), incomingPayment] };
       return get(url);
     });
     mockedApi.post.mockRejectedValueOnce(new Error("Network error")).mockImplementation(async (_, body) => {
@@ -184,6 +192,9 @@ describe("GroupPage responsive layout", () => {
 
     const settlements = await screen.findByRole("region", { name: "Suggested settlements" });
     const pay = await within(settlements).findByRole("button", { name: "Pay bob@example.com" });
+    expect(within(settlements).getByText("You pay bob@example.com")).toBeVisible();
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
+    expect(await within(ledger).findByText("bob@example.com paid You")).toBeVisible();
     await user.click(pay);
     expect(mockedApi.post).not.toHaveBeenCalled();
 
@@ -214,10 +225,9 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByText("Payment recorded.")).toBeVisible();
     expect(screen.queryByRole("dialog", { name: "Add payment" })).not.toBeInTheDocument();
     expect(await within(settlements).findByText("20.00 CAD")).toBeVisible();
-    const ledger = await screen.findByRole("list", { name: "Transactions" });
     const [payment, expense] = within(ledger).getAllByRole("listitem");
     expect(payment).toHaveTextContent("Payment");
-    expect(payment).toHaveTextContent("alice@example.com paid bob@example.com");
+    expect(payment).toHaveTextContent("You paid bob@example.com");
     expect(payment).toHaveTextContent("First installment");
     expect(payment).toHaveTextContent("10.00 CAD");
     expect(expense).toHaveTextContent("Train tickets");
@@ -253,7 +263,7 @@ describe("GroupPage responsive layout", () => {
     expect(groupSelect.value).toBe("1");
     expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
     const paidBy = within(dialog).getByLabelText("Paid by:");
-    expect(paidBy).toHaveDisplayValue("alice@example.com");
+    expect(paidBy).toHaveDisplayValue("You");
     await user.selectOptions(paidBy, "11");
     expect(paidBy).toHaveDisplayValue("bob@example.com");
 
@@ -262,7 +272,7 @@ describe("GroupPage responsive layout", () => {
     expect(groupSelect.value).toBe("2");
     expect(await within(dialog).findByLabelText("charlie@example.com")).toBeInTheDocument();
     expect(within(dialog).queryByLabelText("bob@example.com")).not.toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("alice@example.com");
+    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("You");
     expect(within(dialog).getByRole("combobox", { name: "Currency:" })).toHaveValue("USD");
 
     await user.keyboard("{Escape}");
@@ -283,7 +293,7 @@ describe("GroupPage responsive layout", () => {
     const paidBy = dialog.getByRole("combobox", { name: "Paid by:" });
     const submit = dialog.getByRole("button", { name: "Create Expense" });
     await user.selectOptions(paidBy, "11");
-    await user.click(dialog.getByRole("checkbox", { name: "alice@example.com" }));
+    await user.click(dialog.getByRole("checkbox", { name: "You" }));
     await user.type(description, "Train tickets");
     await user.selectOptions(currency, "EUR");
 
@@ -311,9 +321,9 @@ describe("GroupPage responsive layout", () => {
 
     resolveMembers({ data: roommatesMembers });
     expect(await dialog.findByRole("checkbox", { name: "charlie@example.com" })).toBeChecked();
-    expect(dialog.getByRole("checkbox", { name: "alice@example.com" })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "You" })).toBeChecked();
     expect(dialog.queryByRole("checkbox", { name: "bob@example.com" })).not.toBeInTheDocument();
-    expect(dialog.getByRole("combobox", { name: "Paid by:" })).toHaveDisplayValue("alice@example.com");
+    expect(dialog.getByRole("combobox", { name: "Paid by:" })).toHaveDisplayValue("You");
     await user.click(submit);
     expect(mockedApi.post).toHaveBeenCalledWith("/api/groups/2/expenses", expect.objectContaining({
       description: "Train tickets", amount: "20", currency: "EUR", paidByUserId: 10, participantIds: [10, 12],
@@ -391,14 +401,19 @@ describe("GroupPage responsive layout", () => {
     expect(older).toHaveTextContent("Hotel deposit");
     const members = screen.getByRole("complementary", { name: "Members" });
     expect(within(members).getByRole("status")).toHaveTextContent("Loading group members");
+    expect(await within(latest).findByRole("link", { name: /Train tickets.*Paid by: You/ })).toBeVisible();
 
     resolveMembers({ data: roadTripMembers });
     expect(await within(members).findByText("bob@example.com")).toBeVisible();
+    expect(within(members).getByText("You")).toBeVisible();
+    expect(within(members).queryByText("alice@example.com")).not.toBeInTheDocument();
     await user.click(within(latest).getByRole("link", { name: /Train tickets/ }));
     expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
     await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
     expect(screen.getByRole("heading", { name: "Edit Expense" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Paid by:" })).toHaveDisplayValue("You");
+    expect(screen.getByRole("checkbox", { name: "You" })).toBeChecked();
 
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/groups/1");
@@ -416,6 +431,9 @@ describe("GroupPage responsive layout", () => {
     const router = renderGroupRoute("/groups/1/expenses/21", 1280);
 
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    expect(await screen.findByText(/^Paid by: You on /)).toBeVisible();
+    expect(await screen.findByText("You")).toBeVisible();
+    expect(screen.getByText("bob@example.com")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(router.state.location.pathname).toBe("/groups/1");
     expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
@@ -465,7 +483,7 @@ describe("GroupPage responsive layout", () => {
     expect(await within(settlements).findByText("Everyone is settled.")).toBeVisible();
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Add Expense" }));
     const dialog = within(screen.getByRole("dialog", { name: "Add expense" }));
-    await dialog.findByRole("option", { name: "alice@example.com" });
+    await dialog.findByRole("option", { name: "You" });
     await user.type(dialog.getByRole("textbox", { name: "Description:" }), "Dinner");
     await user.type(dialog.getByRole("spinbutton", { name: "Amount (CAD):" }), "60");
     await dialog.findByText("60.00 CAD");
@@ -474,7 +492,7 @@ describe("GroupPage responsive layout", () => {
     await within(ledger).findByRole("link", { name: /Dinner/ });
     expect(within(ledger).getAllByRole("listitem")[0]).toHaveTextContent("Dinner");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
-    expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
+    expect(await within(settlements).findByText("bob@example.com pays You")).toBeVisible();
     expect(within(settlements).getByText("30.00 CAD")).toBeVisible();
   });
 
@@ -535,7 +553,7 @@ describe("GroupPage responsive layout", () => {
     const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
     expect(groupSelect.value).toBe("1");
     expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("alice@example.com");
+    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("You");
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();

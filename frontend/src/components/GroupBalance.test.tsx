@@ -45,20 +45,20 @@ describe("GroupBalance and GroupView mobile layout", () => {
   });
 
   it("renders stacked mobile balance cards and a desktop balance table with transfers", async () => {
-    render(<GroupBalance groupId={1} baseCurrency="CAD" refreshKey={0} />);
+    render(<GroupBalance groupId={1} baseCurrency="CAD" refreshKey={0} currentUserEmail="alice@example.com" />);
 
     const cardList = await screen.findByRole("list", { name: "Member balances" });
     const cards = within(cardList).getAllByRole("listitem");
     expect(cards).toHaveLength(2);
-    expect(within(cards[0]).getByText("alice@example.com")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("You")).toBeInTheDocument();
     expect(within(cards[0]).getByText("60.00")).toBeInTheDocument();
     expect(within(cards[1]).getByText("-30.00")).toBeInTheDocument();
 
     const table = screen.getByRole("table");
-    expect(within(table).getByRole("rowheader", { name: "alice@example.com" })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: "You" })).toBeInTheDocument();
 
     const transfers = screen.getByRole("list", { name: "Suggested transfers" });
-    expect(within(transfers).getByText("bob@example.com pays alice@example.com")).toBeInTheDocument();
+    expect(within(transfers).getByText("bob@example.com pays You")).toBeInTheDocument();
     expect(within(transfers).getByText("30.00")).toBeInTheDocument();
   });
 
@@ -68,7 +68,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
         selectedGroup={{ id: 1, name: "Road Trip" }}
         members={balanceResponse.members}
         balance={balanceResponse}
-        currentUserId={10}
+        currentUserEmail="alice@example.com"
         onPay={vi.fn()}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
@@ -80,7 +80,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
     const members = screen.getByRole("complementary", { name: "Members" });
     const settlements = screen.getByRole("region", { name: "Suggested settlements" });
     expect(settlements.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
+    expect(await within(settlements).findByText("bob@example.com pays You")).toBeVisible();
     expect(within(settlements).queryByRole("button", { name: /^Pay/ })).not.toBeInTheDocument();
     expect(within(within(settlements).getByRole("list")).getByText("30.00 CAD")).toBeVisible();
     expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
