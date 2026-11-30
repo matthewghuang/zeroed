@@ -30,7 +30,13 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense?.amount ?? "");
   const [currency, setCurrency] = useState(expense?.currency ?? baseCurrency);
-  const [date, setDate] = useState(expense?.date ?? "");
+  const [date, setDate] = useState(() => {
+    if (expense) return expense.date;
+    const today = new Date();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+    return `${today.getFullYear()}-${month}-${day}`;
+  });
   const [paidByUserId, setPaidByUserId] = useState<number | "">(expense?.paidBy.id ?? "");
   const [participantIds, setParticipantIds] = useState<number[]>(expense?.splits.map((split) => split.userId) ?? members.map((member) => member.id));
   const [quote, setQuote] = useState<Quote | null>(expense);
