@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 768px)";
 
 interface MainHeaderProps {
   onSelectGroupsOverview?: () => void;
+  onAddExpense?: () => void;
+  addExpenseButtonRef?: Ref<HTMLButtonElement>;
   onSignOut?: () => void;
 }
 
@@ -57,6 +59,25 @@ function ExpensesIcon() {
   );
 }
 
+function AddExpenseIcon() {
+  return (
+    <NavIcon>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="12" y1="8" x2="12" y2="16" />
+      <line x1="8" y1="12" x2="16" y2="12" />
+    </NavIcon>
+  );
+}
+
+function AddPaymentIcon() {
+  return (
+    <NavIcon>
+      <path d="M7 7h12l-3-3" />
+      <path d="M17 17H5l3 3" />
+    </NavIcon>
+  );
+}
+
 function BalanceIcon() {
   return (
     <NavIcon>
@@ -69,7 +90,7 @@ function BalanceIcon() {
   );
 }
 
-function MainHeader({ onSelectGroupsOverview, onSignOut }: MainHeaderProps) {
+function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef, onSignOut }: MainHeaderProps) {
   const location = useLocation();
   const isGroupsOverview = location.pathname === "/groups";
   const isGroupsSection = isGroupsOverview || location.pathname.startsWith("/groups/");
@@ -150,11 +171,20 @@ function MainHeader({ onSelectGroupsOverview, onSignOut }: MainHeaderProps) {
               <span>Groups</span>
             </Link>
 
-            <button type="button" className="main-header-nav-item">
-              <ExpensesIcon />
-              <span>Expenses</span>
+            <button
+              ref={addExpenseButtonRef}
+              type="button"
+              onClick={onAddExpense}
+              className="main-header-nav-item"
+            >
+              <AddExpenseIcon />
+              <span>Add Expense</span>
             </button>
 
+            <button type="button" className="main-header-nav-item">
+              <AddPaymentIcon />
+              <span>Add Payment</span>
+            </button>
             <button type="button" className="main-header-nav-item">
               <BalanceIcon />
               <span>Balance</span>

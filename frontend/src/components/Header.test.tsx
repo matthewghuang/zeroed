@@ -29,12 +29,14 @@ describe("Header CSS wordmark", () => {
   it("renders an icon and text label for every top navigation control and invokes callbacks", async () => {
     const user = userEvent.setup();
     const onSelectGroupsOverview = vi.fn();
+    const onAddExpense = vi.fn();
     const onSignOut = vi.fn();
 
     render(
       <MemoryRouter initialEntries={["/groups"]}>
         <MainHeader
           onSelectGroupsOverview={onSelectGroupsOverview}
+          onAddExpense={onAddExpense}
           onSignOut={onSignOut}
         />
       </MemoryRouter>,
@@ -46,10 +48,13 @@ describe("Header CSS wordmark", () => {
     expect(groupsLinks).toHaveLength(1);
     expect(groupsLinks[0]).toHaveAttribute("href", "/groups");
     expect(groupsLinks[0]).toHaveAttribute("aria-current", "page");
+    expect(within(primaryNav).queryByRole("button", { name: "Expenses" })).not.toBeInTheDocument();
 
+    const addExpenseButton = within(primaryNav).getByRole("button", { name: "Add Expense" });
     const navControls = [
       within(primaryNav).getByRole("link", { name: "Groups" }),
-      within(primaryNav).getByRole("button", { name: "Expenses" }),
+      addExpenseButton,
+      within(primaryNav).getByRole("button", { name: "Add Payment" }),
       within(primaryNav).getByRole("button", { name: "Balance" }),
       within(banner).getByRole("button", { name: "Notifs" }),
       within(banner).getByRole("button", { name: "Profile" }),
@@ -65,6 +70,9 @@ describe("Header CSS wordmark", () => {
     await user.click(within(banner).getByRole("link", { name: "ZEROED" }));
     await user.click(groupsLinks[0]);
     expect(onSelectGroupsOverview).toHaveBeenCalledTimes(2);
+
+    await user.click(addExpenseButton);
+    expect(onAddExpense).toHaveBeenCalledTimes(1);
 
     await user.click(within(banner).getByRole("button", { name: "Logout" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
@@ -138,8 +146,10 @@ describe("Header CSS wordmark", () => {
     act(() => {
       viewport.resizeTo(768);
     });
-    expect(within(primaryNav).getByRole("button", { name: "Expenses" })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole("button", { name: "Add Payment" })).toBeInTheDocument();
     expect(within(primaryNav).getByRole("button", { name: "Balance" })).toBeInTheDocument();
+    expect(within(primaryNav).queryByRole("button", { name: "Expenses" })).not.toBeInTheDocument();
   });
 
   it("renders the Zeroed text wordmark without a raster image in LoginHeader", () => {

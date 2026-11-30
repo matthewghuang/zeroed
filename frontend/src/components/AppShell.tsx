@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import MainHeader from "./MainHeader";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 768px)";
@@ -9,6 +9,8 @@ interface AppShellProps {
   backgroundImage?: string;
   inertBackground?: boolean;
   onSelectGroupsOverview?: () => void;
+  onAddExpense?: () => void;
+  addExpenseButtonRef?: Ref<HTMLButtonElement>;
   onSignOut?: () => void;
 }
 
@@ -25,6 +27,8 @@ function AppShell({
   backgroundImage,
   inertBackground = false,
   onSelectGroupsOverview,
+  onAddExpense,
+  addExpenseButtonRef,
   onSignOut,
 }: AppShellProps) {
   const [isDesktop, setIsDesktop] = useState(getInitialIsDesktop);
@@ -64,6 +68,8 @@ function AppShell({
       <div className="flex-shrink-0" inert={inertBackground}>
         <MainHeader
           onSelectGroupsOverview={onSelectGroupsOverview}
+          onAddExpense={onAddExpense}
+          addExpenseButtonRef={addExpenseButtonRef}
           onSignOut={onSignOut}
         />
       </div>

@@ -42,6 +42,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const isRouteExpenseModal = location.pathname === `/groups/${groupId}/expenses/new`;
     const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
     const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
+    const headerAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const mobileAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const modalReturnFocusRef = useRef<HTMLElement | null>(null);
     const selectedGroup = groups?.find((group) => String(group.id) === groupId) ?? null;
@@ -127,6 +128,11 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                 backgroundImage={bgImage}
                 inertBackground={isExpenseModalOpen}
                 onSelectGroupsOverview={handleGoHome}
+                onAddExpense={() => {
+                    modalReturnFocusRef.current = headerAddExpenseButtonRef.current;
+                    setIsQuickExpenseModalOpen(true);
+                }}
+                addExpenseButtonRef={headerAddExpenseButtonRef}
                 onSignOut={signOut}
                 bottomNav={
                     <MobileBottomNav

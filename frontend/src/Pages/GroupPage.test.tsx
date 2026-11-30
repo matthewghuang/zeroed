@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -159,6 +159,28 @@ describe("GroupPage responsive layout", () => {
 
     await user.click(createGroupButton);
     expect(within(main).getByRole("heading", { level: 1, name: "Create Group" })).toBeInTheDocument();
+  });
+
+  it("opens the Add Expense modal from the desktop top bar and restores focus on close", async () => {
+    const user = userEvent.setup();
+    renderGroupRoute("/groups", 1280);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Groups" })).toBeInTheDocument();
+
+    const banner = screen.getByRole("banner");
+    const addExpenseButton = within(banner).getByRole("button", { name: "Add Expense" });
+    expect(within(banner).getByRole("button", { name: "Add Payment" })).toBeInTheDocument();
+
+    await user.click(addExpenseButton);
+
+    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
+    expect(groupSelect.value).toBe("1");
+    expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
+    await waitFor(() => expect(addExpenseButton).toHaveFocus());
   });
 
   it("allows signing out from the header when viewing a group on desktop", async () => {
