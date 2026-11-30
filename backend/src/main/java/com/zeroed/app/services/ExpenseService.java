@@ -77,7 +77,7 @@ public class ExpenseService {
         LocalDate date = request.date() == null ? LocalDate.now(ZoneOffset.UTC) : request.date();
         ConversionQuote conversion = conversions.quote(request.amountMinor(), request.currency(),
                 Currency.getInstance(group.getBaseCurrency()));
-        Expense expense = new Expense(group, request.description(), request.amountMinor(), request.currency(),
+        Expense expense = new Expense(group, request.description(), request.category(), request.amountMinor(), request.currency(),
                 members.get(payerId), creator, date, conversion);
         int count = participantIds.size();
         long share = conversion.convertedAmountMinor() / count;
@@ -161,6 +161,7 @@ public class ExpenseService {
             expense.applyConversion(conversionForUpdate(expense, amountMinor, currency));
         }
         expense.update(request.description() == null ? expense.getDescription() : request.description(),
+                request.category() == null ? expense.getCategory() : request.category(),
                 amountMinor, currency, payer, request.date() == null ? expense.getDate() : request.date());
 
         if (request.amount() != null || request.currency() != null || request.participantIds() != null) {

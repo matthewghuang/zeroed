@@ -10,7 +10,7 @@ import java.util.Locale;
 import com.zeroed.app.models.Expense;
 import com.zeroed.app.models.User;
 
-public record ExpenseResponse(Long id, Long groupId, String description, String amount, String currency,
+public record ExpenseResponse(Long id, Long groupId, String description, String category, String amount, String currency,
                               GroupMemberResponse paidBy, GroupMemberResponse createdBy, String splitType,
                               List<Split> splits, LocalDate date, Instant createdAt, Instant updatedAt,
                               String baseCurrency, String convertedAmount, String exchangeRate, LocalDate rateDate) {
@@ -19,7 +19,7 @@ public record ExpenseResponse(Long id, Long groupId, String description, String 
     public static ExpenseResponse from(Expense expense) {
         int exponent = expense.getCurrencyExponent();
         return new ExpenseResponse(expense.getId(), expense.getGroup().getId(), expense.getDescription(),
-                format(expense.getAmountMinor(), exponent), expense.getCurrency(),
+                expense.getCategory(), format(expense.getAmountMinor(), exponent), expense.getCurrency(),
                 member(expense.getPaidBy()), member(expense.getCreatedBy()),
                 expense.getSplitType().toLowerCase(Locale.ROOT),
                 expense.getSplits().stream()

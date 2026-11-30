@@ -281,6 +281,38 @@ class ExpenseMutationControllerTest {
         assertEquals("32.00", json.readTree(response.body()).get("convertedAmount").asString());
     }
 
+    @Test
+    void savesAndUpdatesSupportedCategoriesWithoutReclassifyingTheExpense() throws Exception {
+        JsonNode created = createExpense(validRequest().put("category", "Dining"));
+        String path = path(created);
+        assertEquals("Dining", created.path("category").asString());
+        assertEquals("Dining", read(client, path).path("category").asString());
+
+        var renamed = mutate(client, "PATCH", path, "{\"description\":\"Updated title\"}");
+        assertEquals(200, renamed.statusCode(), renamed.body());
+        assertEquals("Dining", json.readTree(renamed.body()).path("category").asString());
+
+        var recategorized = mutate(client, "PATCH", path, "{\"category\":\"Other\"}");
+        assertEquals(200, recategorized.statusCode(), recategorized.body());
+        assertEquals("Other", read(client, path).path("category").asString());
+        assertEquals("Other", createExpense(validRequest()).path("category").asString());
+    }
+
+    @Test
+    void rejectsUnsupportedCategoriesOnCreateAndUpdate() throws Exception {
+        var invalidCreate = mutate(client, "POST", expensePath(),
+                json.writeValueAsString(validRequest().put("category", "Made up")));
+        assertEquals(400, invalidCreate.statusCode(), invalidCreate.body());
+        JsonNode error = json.readTree(invalidCreate.body());
+        assertEquals("validation_failed", error.path("error").asString());
+        assertTrue(error.path("fields").has("category"));
+
+        JsonNode created = createExpense(validRequest());
+        var invalidUpdate = mutate(client, "PATCH", path(created), "{\"category\":null}");
+        assertEquals(400, invalidUpdate.statusCode(), invalidUpdate.body());
+        assertEquals("validation_failed", json.readTree(invalidUpdate.body()).path("error").asString());
+    }
+
     private ObjectNode validRequest() {
         ObjectNode request = json.createObjectNode().put("description", "Dinner").put("amount", "10.00")
                 .put("currency", "CAD").put("paidByUserId", payer.getId()).put("date", "2030-01-01");

@@ -13,12 +13,13 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.zeroed.app.exceptions.ExpenseRequestException;
+import com.zeroed.app.models.ExpenseCategory;
 
 import tools.jackson.databind.JsonNode;
 
 final class ExpenseRequestValidation {
     private static final Set<String> FIELDS = Set.of(
-            "description", "amount", "currency", "date", "paidByUserId", "participantIds");
+            "description", "category", "amount", "currency", "date", "paidByUserId", "participantIds");
     // Exactly three uppercase ASCII letters; supported ISO 4217 codes are checked separately.
     private static final Pattern CURRENCY_CODE = Pattern.compile("[A-Z]{3}");
     // YYYY-MM-DD shape; LocalDate.parse checks calendar validity.
@@ -54,6 +55,14 @@ final class ExpenseRequestValidation {
             errors.put("description", "must contain 1–200 characters after trimming");
         }
         return description;
+    }
+
+    static String category(JsonNode node, Map<String, String> errors) {
+        String category = text(node);
+        if (!ExpenseCategory.isSupported(category)) {
+            errors.put("category", "must be a supported expense category");
+        }
+        return category;
     }
 
     static Currency currency(JsonNode node, Map<String, String> errors) {

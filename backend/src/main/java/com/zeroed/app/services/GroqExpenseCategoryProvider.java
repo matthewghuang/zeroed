@@ -8,6 +8,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import com.zeroed.app.models.ExpenseCategory;
+
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -41,7 +43,7 @@ public class GroqExpenseCategoryProvider implements ExpenseCategoryProvider {
     public String classify(String title) {
         Map<String, Object> schema = Map.of(
                 "type", "object",
-                "properties", Map.of("category", Map.of("type", "string", "enum", ExpenseCategoryService.CATEGORIES)),
+                "properties", Map.of("category", Map.of("type", "string", "enum", ExpenseCategory.VALUES)),
                 "required", List.of("category"),
                 "additionalProperties", false);
         Map<String, Object> responseFormat = Map.of(
