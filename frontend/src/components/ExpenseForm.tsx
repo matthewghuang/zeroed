@@ -101,9 +101,9 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
   };
 
   return (
-    <div className="group-container card border border-secondary text-white mb-3 shadow-lg p-4 overflow-auto" style={{ backgroundColor: "#342835", maxHeight: "100%" }}>
+    <div className="group-container zeroed-form-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto" style={{ maxHeight: "100%" }}>
       <form onSubmit={handleForm}>
-        <h2>{expense ? "Edit Expense" : "Create Expense"}</h2>
+        <h2 className="h4 mb-3">{expense ? "Edit Expense" : "Create Expense"}</h2>
         <div className="form-group">
           <label htmlFor="description" className="form-label">Description:</label>
           <input id="description" className="form-control" value={description} onChange={(e) => setDescription(e.target.value)} />
@@ -116,9 +116,9 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
           </select>
           {quoteLoading && <p className="mt-2" role="status">Getting exchange rate…</p>}
           {quoteError && (
-            <div className="mt-2" role="alert">
+            <div className="mt-2">
               <LoginNotif message={quoteError} />
-              <button type="button" className="btn btn-outline-light btn-sm mt-2" onClick={() => setQuoteAttempt((attempt) => attempt + 1)}>Retry quote</button>
+              <button type="button" className="btn btn-outline-light btn-sm touch-target-btn mt-2" onClick={() => setQuoteAttempt((attempt) => attempt + 1)}>Retry quote</button>
             </div>
           )}
           {quote && (
@@ -138,25 +138,25 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
             )}
           </select>
           <fieldset className="mt-3">
-            <legend className="fs-6">Split among members ({baseCurrency})</legend>
+            <legend className="fs-6 mb-2">Split among members ({baseCurrency})</legend>
             {members.map((member) => (
-              <label key={member.id} className="d-block">
-                <input type="checkbox" className="form-check-input me-2" checked={participantIds.includes(member.id)}
+              <label key={member.id} className="split-checkbox-row text-break">
+                <input type="checkbox" className="form-check-input" checked={participantIds.includes(member.id)}
                   onChange={(event) => setParticipantIds((current) => event.target.checked ? [...current, member.id] : current.filter((id) => id !== member.id))} />
-                {member.email}
+                <span>{member.email}</span>
               </label>
             ))}
             {expense?.splits.filter((split) => !members.some((member) => member.id === split.userId)).map((split) => (
-              <label key={split.userId} className="d-block">
-                <input type="checkbox" className="form-check-input me-2" checked={participantIds.includes(split.userId)}
+              <label key={split.userId} className="split-checkbox-row text-break">
+                <input type="checkbox" className="form-check-input" checked={participantIds.includes(split.userId)}
                   onChange={(event) => setParticipantIds((current) => event.target.checked ? [...current, split.userId] : current.filter((id) => id !== split.userId))} />
-                Former member #{split.userId}
+                <span>Former member #{split.userId}</span>
               </label>
             ))}
           </fieldset>
         </div>
-        <div className="text-center mt-3 mb-3">
-          <button type="submit" className="btn btn-secondary" disabled={!quote || quote.amount !== amount || quote.currency !== currency || quoteLoading || Boolean(quoteError)}>
+        <div className="d-grid d-sm-flex justify-content-sm-center mt-3 mb-3">
+          <button type="submit" className="btn btn-secondary touch-target-btn" disabled={!quote || quote.amount !== amount || quote.currency !== currency || quoteLoading || Boolean(quoteError)}>
             {expense ? "Save Changes" : "Create Expense"}
           </button>
         </div>

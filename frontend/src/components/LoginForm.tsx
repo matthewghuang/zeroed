@@ -38,41 +38,46 @@ function LoginForm({ onSwitchToRegister }: LoginFormProps) {
     };
 
     return (
-        <div className="login-container card border border-secondary text-white mb-3 shadow-lg p-4" style={{ backgroundColor: '#342835' }}>
-            <h2 className="text-center">Login</h2>
+        <div className="login-container card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4" style={{ backgroundColor: '#342835' }}>
+            <h2 className="text-center mb-3">Login</h2>
             <form className="login-form" onSubmit={handleForm}>
-                <div className="form-group">
+                <div className="form-group mb-3">
                     <label htmlFor="email" className="form-label">Email:</label>
                     <input
                         type="text"
                         id="email"
+                        autoComplete="email"
                         className="form-control"
                         value={email}
                         placeholder='email'
                         onChange={(e) => setEmail(e.target.value)}
-                    ></input>
+                    />
                 </div>
 
-                <div className="form-group">
+                <div className="form-group mb-3">
                     <label htmlFor="password" className="form-label">Password:</label>
                     <input
                         type="password"
                         id="password"
+                        autoComplete="current-password"
                         className="form-control"
                         value={password}
                         placeholder='password'
                         onChange={(e) => setPassword(e.target.value)}
-                    ></input>
+                    />
                 </div>
-                <div className="text-center mt-3 mb-3">
-                    <button type="submit" className="btn btn-secondary text-center">
+                <div className="d-grid mt-3 mb-3">
+                    <button type="submit" className="btn btn-secondary touch-target-btn">
                         Log In
                     </button>
                 </div>
-                <p className="text-center">
-                    Don't have an account? <button type="button" onClick={onSwitchToRegister} className="btn-link">Sign up</button>
+                <p className="text-center mb-0">
+                    Don't have an account?{' '}
+                    <button type="button" onClick={onSwitchToRegister} className="btn btn-link text-white touch-target-btn p-1">
+                        Sign up
+                    </button>
                 </p>
-                {errorMessage && <LoginNotif message={errorMessage} />}
+                {errorMessage && <div className="mt-3"><LoginNotif message={errorMessage} /></div>}
             </form>
         </div>
     )

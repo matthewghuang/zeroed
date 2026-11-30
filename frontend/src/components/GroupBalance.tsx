@@ -38,8 +38,13 @@ interface GroupBalanceProps {
     refreshKey: number;
 }
 
-function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) {
+function getNetClass(net: string) {
+    if (net.startsWith('-')) return 'text-danger';
+    if (net === '0.00' || /^0(?:\.0+)?$/.test(net)) return 'text-white-50';
+    return 'text-success';
+}
 
+function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) {
     const [balance, setBalance] = useState<GroupBalanceResponse | null>(null);
     const [error, setError] = useState(false);
 
@@ -74,7 +79,8 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                 <div className="d-flex flex-column gap-3">
                     {balance.currencies.filter((section) => section.currency === baseCurrency).map((currency) => (
                         <section key={currency.currency} className="border border-secondary rounded p-3">
-                            <div className="table-responsive">
+                            {/* Desktop table */}
+                            <div className="d-none d-md-block table-responsive">
                                 <table className="table table-dark table-sm align-middle mb-3">
                                     <thead>
                                         <tr>
@@ -87,14 +93,10 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                     <tbody>
                                         {currency.members.map((member) => {
                                             const profile = balance.members.find((item) => item.id === member.userId);
-                                            const netClass = member.net.startsWith('-')
-                                                ? 'text-danger'
-                                                : member.net === '0.00' || /^0(?:\.0+)?$/.test(member.net)
-                                                    ? 'text-white-50'
-                                                    : 'text-success';
+                                            const netClass = getNetClass(member.net);
                                             return (
                                                 <tr key={member.userId}>
-                                                    <th scope="row" className="fw-normal">{profile?.email ?? `Member ${member.userId}`}</th>
+                                                    <th scope="row" className="fw-normal text-break">{profile?.email ?? `Member ${member.userId}`}</th>
                                                     <td className="text-end">{member.paid}</td>
                                                     <td className="text-end">{member.owed}</td>
                                                     <td className={`text-end fw-semibold ${netClass}`}>{member.net}</td>
@@ -104,16 +106,46 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                     </tbody>
                                 </table>
                             </div>
-                            <h6>Suggested transfers</h6>
+
+                            {/* Mobile stacked balance cards */}
+                            <ul aria-label="Member balances" className="list-unstyled d-flex d-md-none flex-column gap-2 mb-3">
+                                {currency.members.map((member) => {
+                                    const profile = balance.members.find((item) => item.id === member.userId);
+                                    const netClass = getNetClass(member.net);
+                                    return (
+                                        <li key={member.userId} className="zeroed-subcard p-3">
+                                            <div className="fw-semibold text-break mb-2">{profile?.email ?? `Member ${member.userId}`}</div>
+                                            <dl className="row g-2 mb-0 small">
+                                                <div className="col-4">
+                                                    <dt className="text-white-50 fw-normal">Paid</dt>
+                                                    <dd className="mb-0">{member.paid}</dd>
+                                                </div>
+                                                <div className="col-4">
+                                                    <dt className="text-white-50 fw-normal">Owed</dt>
+                                                    <dd className="mb-0">{member.owed}</dd>
+                                                </div>
+                                                <div className="col-4 text-end">
+                                                    <dt className="text-white-50 fw-normal">Net</dt>
+                                                    <dd className={`mb-0 fw-semibold ${netClass}`}>{member.net}</dd>
+                                                </div>
+                                            </dl>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+
+                            <h5 className="h6 mb-2">Suggested transfers</h5>
                             {currency.transfers.length === 0 ? (
                                 <p className="text-white-50 mb-0">Everyone is settled.</p>
                             ) : (
-                                <ul className="list-group list-group-flush">
+                                <ul aria-label="Suggested transfers" className="list-unstyled d-flex flex-column gap-2 mb-0">
                                     {currency.transfers.map((transfer, index) => (
-                                        <li key={`${transfer.from.id}-${transfer.to.id}-${index}`}
-                                            className="list-group-item bg-transparent text-white border-secondary px-0">
-                                            <span>{transfer.from.email} pays {transfer.to.email}</span>
-                                            <strong className="float-end">{transfer.amount}</strong>
+                                        <li
+                                            key={`${transfer.from.id}-${transfer.to.id}-${index}`}
+                                            className="zeroed-subcard d-flex flex-column flex-sm-row justify-content-sm-between align-items-sm-center gap-1 px-3 py-2 text-white"
+                                        >
+                                            <span className="text-break">{transfer.from.email} pays {transfer.to.email}</span>
+                                            <strong className="flex-shrink-0">{transfer.amount}</strong>
                                         </li>
                                     ))}
                                 </ul>
