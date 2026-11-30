@@ -3,6 +3,7 @@ import axios from "axios";
 import api, { type Expense } from "../api";
 import currencies from "../currencies";
 import LoginNotif from "./ErrorNotif";
+import memberLabel from "../memberLabel";
 
 interface Member {
   id: number;
@@ -23,12 +24,12 @@ interface ExpenseFormProps {
   baseCurrency: string;
   members: Member[] | null;
   membersError?: string;
-  defaultPaidByUserId?: number;
+  currentUserEmail: string | null;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
 }
 
-function ExpenseForm({ groupId, baseCurrency, members, membersError, defaultPaidByUserId, expense, onExpenseCreated }: ExpenseFormProps) {
+function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense?.amount ?? "");
   const [currencyOverride, setCurrencyOverride] = useState<string>();
@@ -45,7 +46,8 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, defaultPaid
     paidBy?: number | "";
     participantIds?: number[];
   }>(() => ({ groupId }));
-  const paidByUserId = memberSelection.paidBy ?? expense?.paidBy.id ?? defaultPaidByUserId ?? "";
+  const paidByUserId = memberSelection.paidBy ?? expense?.paidBy.id
+    ?? members?.find((member) => member.email === currentUserEmail)?.id ?? "";
   const defaultParticipantIds = useMemo(
     () => expense?.splits.map((split) => split.userId) ?? members?.map((member) => member.id) ?? [],
     [expense, members],
@@ -178,9 +180,11 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, defaultPaid
               <select id="paidBy" className="form-select" value={paidByUserId} disabled={members === null} required
                 onChange={(e) => setMemberSelection({ ...memberSelection, paidBy: e.target.value ? Number(e.target.value) : "" })}>
                 <option value="">Select member…</option>
-                {members?.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
+                {members?.map((member) => (
+                  <option key={member.id} value={member.id}>{memberLabel(member.email, currentUserEmail)}</option>
+                ))}
                 {expense && !members?.some((member) => member.id === expense.paidBy.id) && (
-                  <option value={expense.paidBy.id}>{expense.paidBy.email} (former member)</option>
+                  <option value={expense.paidBy.id}>{memberLabel(expense.paidBy.email, currentUserEmail)} (former member)</option>
                 )}
               </select>
               <label htmlFor="paidBy" className="text-body-secondary">Paid by:</label>
@@ -196,7 +200,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, defaultPaid
               <label key={member.id} className="split-checkbox-row text-break">
                 <input type="checkbox" className="form-check-input" checked={participantIds.includes(member.id)}
                   onChange={(event) => changeParticipant(member.id, event.target.checked)} />
-                <span>{member.email}</span>
+                <span>{memberLabel(member.email, currentUserEmail)}</span>
               </label>
             ))}
             {expense?.splits.filter((split) => !members?.some((member) => member.id === split.userId)).map((split) => (

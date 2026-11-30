@@ -25,6 +25,7 @@ import com.zeroed.app.models.User;
 import com.zeroed.app.repositories.ExpenseRepository;
 import com.zeroed.app.repositories.GroupMembershipRepository;
 import com.zeroed.app.repositories.GroupRepository;
+import com.zeroed.app.repositories.PaymentRepository;
 
 @Service
 public class BalanceService {
@@ -34,11 +35,14 @@ public class BalanceService {
             .thenComparing(entry -> entry.profile().id());
 
     private final ExpenseRepository expenses;
+    private final PaymentRepository payments;
     private final GroupMembershipRepository memberships;
     private final GroupRepository groups;
 
-    public BalanceService(ExpenseRepository expenses, GroupMembershipRepository memberships, GroupRepository groups) {
+    public BalanceService(ExpenseRepository expenses, PaymentRepository payments,
+                          GroupMembershipRepository memberships, GroupRepository groups) {
         this.expenses = expenses;
+        this.payments = payments;
         this.memberships = memberships;
         this.groups = groups;
     }
@@ -66,13 +70,24 @@ public class BalanceService {
             }
         }
 
+        Map<Long, BigInteger> settlements = new TreeMap<>();
+        for (var payment : payments.findByGroupId(groupId)) {
+            var sender = payment.getSender();
+            var recipient = payment.getRecipient();
+            addProfile(roster, sender);
+            addProfile(roster, recipient);
+            BigInteger amount = BigInteger.valueOf(payment.getConvertedAmountMinor());
+            settlements.merge(sender.getId(), amount, BigInteger::add);
+            settlements.merge(recipient.getId(), amount.negate(), BigInteger::add);
+        }
+
         List<GroupMemberResponse> members = List.copyOf(roster.values());
         Map<Long, BigInteger> net = new TreeMap<>();
         List<GroupBalanceResponse.MemberBalance> memberBalances = new ArrayList<>(members.size());
         for (GroupMemberResponse member : members) {
             BigInteger paid = paidTotals.getOrDefault(member.id(), ZERO);
             BigInteger owed = owedTotals.getOrDefault(member.id(), ZERO);
-            BigInteger balance = paid.subtract(owed);
+            BigInteger balance = paid.subtract(owed).add(settlements.getOrDefault(member.id(), ZERO));
             net.put(member.id(), balance);
             memberBalances.add(new GroupBalanceResponse.MemberBalance(member.id(),
                     format(paid, exponent), format(owed, exponent), format(balance, exponent)));

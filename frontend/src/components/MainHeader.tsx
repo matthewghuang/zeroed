@@ -7,6 +7,7 @@ interface MainHeaderProps {
   onSelectGroupsOverview?: () => void;
   onAddExpense?: () => void;
   addExpenseButtonRef?: Ref<HTMLButtonElement>;
+  onAddPayment?: (trigger: HTMLButtonElement) => void;
   onSignOut?: () => void;
 }
 
@@ -90,7 +91,7 @@ function BalanceIcon() {
   );
 }
 
-function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef, onSignOut }: MainHeaderProps) {
+function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef, onAddPayment, onSignOut }: MainHeaderProps) {
   const location = useLocation();
   const isGroupsOverview = location.pathname === "/groups";
   const isGroupsSection = isGroupsOverview || location.pathname.startsWith("/groups/");
@@ -181,7 +182,7 @@ function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef,
               <span>Add Expense</span>
             </button>
 
-            <button type="button" className="main-header-nav-item">
+            <button type="button" className="main-header-nav-item" onClick={(event) => onAddPayment?.(event.currentTarget)}>
               <AddPaymentIcon />
               <span>Add Payment</span>
             </button>

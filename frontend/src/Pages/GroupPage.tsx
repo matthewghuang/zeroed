@@ -6,21 +6,18 @@ import ExpenseView from '../components/ExpenseView';
 import AppShell from '../components/AppShell';
 import MobileBottomNav from '../components/MobileBottomNav';
 import AddExpenseModal from '../components/AddExpenseModal';
+import AddPaymentModal from '../components/AddPaymentModal';
+import useGroupBalance from '../components/useGroupBalance';
 import bgImage from '../assets/zeroedBG.png';
 import GroupView from '../components/GroupView';
 import ErrorNotif from '../components/ErrorNotif';
-import api from "../api";
+import api, { type MemberProfile } from "../api";
 
 // properties for each group in group list view
 export interface Group {
     id: number;
     name: string;
     baseCurrency: string;
-}
-
-interface Member {
-    id: number;
-    email: string;
 }
 
 interface GroupPageProps {
@@ -31,16 +28,20 @@ interface GroupPageProps {
 function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const { groupId } = useParams();
     const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-    const [groupMembers, setGroupMembers] = useState<{ groupId: number; members: Member[] | null; error?: string } | null>(null);
+    const [groupMembers, setGroupMembers] = useState<{ groupId: number; members: MemberProfile[] | null; error?: string } | null>(null);
     const [memberRefreshKey, setMemberRefreshKey] = useState(0);
     const [loading, setLoading] = useState(groupId !== undefined || groups === null);
     const [errorMessage, setErrorMessage] = useState('');
     const [isQuickExpenseModalOpen, setIsQuickExpenseModalOpen] = useState(false);
+    const [paymentModal, setPaymentModal] = useState<{ recipientId?: number } | null>(null);
+    const [currentUser, setCurrentUser] = useState<{ email: string } | 'error' | null>(null);
+    const [paymentRecorded, setPaymentRecorded] = useState(false);
+    const paymentStatusRef = useRef<HTMLParagraphElement>(null);
     const location = useLocation();
     const routeExpenseId = useMatch('/groups/:groupId/expenses/:expenseId')?.params.expenseId;
     const isRouteExpenseModal = routeExpenseId === 'new';
     const expenseId = isRouteExpenseModal ? undefined : routeExpenseId;
-    const [expenseRefreshKey, setExpenseRefreshKey] = useState(0);
+    const [transactionRefreshKey, setTransactionRefreshKey] = useState(0);
     const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const headerAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const mobileAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
@@ -51,6 +52,13 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const members = memberResult?.members ?? null;
     const membersError = memberResult?.error;
     const isExpenseModalOpen = !loading && !errorMessage && (isQuickExpenseModalOpen || (isRouteExpenseModal && selectedGroup !== null));
+    const isPaymentModalOpen = !loading && !errorMessage && !isExpenseModalOpen && paymentModal !== null;
+    const isGroupViewOpen = !isCreatingGroup && expenseId === undefined;
+    const balanceGroupId = !loading && !errorMessage && (isGroupViewOpen || isPaymentModalOpen) ? selectedGroupId ?? null : null;
+    const balance = useGroupBalance(balanceGroupId, transactionRefreshKey);
+    const needsCurrentUser = (selectedGroupId !== undefined && !isCreatingGroup)
+        || ((isExpenseModalOpen || isPaymentModalOpen) && Boolean(groups?.length));
+    const currentUserEmail = currentUser && currentUser !== 'error' ? currentUser.email : null;
 
     const navigate = useNavigate();
 
@@ -59,6 +67,12 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         if (isRouteExpenseModal && groupId !== undefined) {
             navigate(`/groups/${groupId}`, { replace: true });
         }
+    };
+
+    const openPaymentModal = (trigger: HTMLButtonElement, recipientId?: number) => {
+        modalReturnFocusRef.current = trigger;
+        setPaymentRecorded(false);
+        setPaymentModal({ recipientId });
     };
 
     const fetchGroups = async (signal?: AbortSignal) => {
@@ -97,7 +111,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     useEffect(() => {
         if (selectedGroupId === undefined) return;
         const controller = new AbortController();
-        api.get<Member[]>(`/api/groups/${selectedGroupId}/members`, { signal: controller.signal })
+        api.get<MemberProfile[]>(`/api/groups/${selectedGroupId}/members`, { signal: controller.signal })
             .then(({ data }) => {
                 if (!controller.signal.aborted) setGroupMembers({ groupId: selectedGroupId, members: data });
             }, () => {
@@ -111,6 +125,18 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
             });
         return () => controller.abort();
     }, [selectedGroupId, memberRefreshKey]);
+
+    useEffect(() => {
+        if (!needsCurrentUser || currentUser !== null) return;
+        const controller = new AbortController();
+        api.get<string>('/api/auth/me', { signal: controller.signal, responseType: 'text' })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setCurrentUser({ email: data });
+            }, () => {
+                if (!controller.signal.aborted) setCurrentUser('error');
+            });
+        return () => controller.abort();
+    }, [needsCurrentUser, currentUser]);
 
     const handleGoHome = () => {
         setIsCreatingGroup(false);
@@ -130,13 +156,14 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         <>
             <AppShell
                 backgroundImage={bgImage}
-                inertBackground={isExpenseModalOpen}
+                inertBackground={isExpenseModalOpen || isPaymentModalOpen}
                 onSelectGroupsOverview={handleGoHome}
                 onAddExpense={() => {
                     modalReturnFocusRef.current = headerAddExpenseButtonRef.current;
                     setIsQuickExpenseModalOpen(true);
                 }}
                 addExpenseButtonRef={headerAddExpenseButtonRef}
+                onAddPayment={openPaymentModal}
                 onSignOut={signOut}
                 bottomNav={
                     <MobileBottomNav
@@ -147,9 +174,13 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                             setIsQuickExpenseModalOpen(true);
                         }}
                         addExpenseButtonRef={mobileAddExpenseButtonRef}
+                        onAddPayment={openPaymentModal}
                     />
                 }
             >
+                {paymentRecorded && (
+                    <p ref={paymentStatusRef} tabIndex={-1} className="alert alert-success py-2 mb-3" role="status">Payment recorded.</p>
+                )}
                 {loading ? (
                     <p className="text-white my-auto" role="status">Loading groups…</p>
                 ) : errorMessage ? (
@@ -179,7 +210,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                                             <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
                                                         </div>
                                                         <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-4 pt-3">
-                                                            <span>View expenses</span>
+                                                            <span>View transactions</span>
                                                             <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
                                                         </div>
                                                     </Link>
@@ -199,18 +230,21 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 </div>
                             </section>
                         )}
-                        {!isCreatingGroup && expenseId === undefined && selectedGroup && (
+                        {isGroupViewOpen && selectedGroup && (
                             <GroupView
                                 selectedGroup={selectedGroup}
                                 members={members}
                                 membersError={membersError}
+                                balance={balance}
+                                currentUserEmail={currentUserEmail}
+                                onPay={(recipientId, trigger) => openPaymentModal(trigger, recipientId)}
                                 onOpenExpenseForm={() => {
                                     modalReturnFocusRef.current = addExpenseButtonRef.current;
                                     navigate(`/groups/${selectedGroup.id}/expenses/new`, { state: { expenseCreationModal: true } });
                                 }}
                                 onAddExpenseButtonMount={(button) => { addExpenseButtonRef.current = button; }}
                                 onMemberAdded={() => setMemberRefreshKey((key) => key + 1)}
-                                expenseRefreshKey={expenseRefreshKey}
+                                transactionRefreshKey={transactionRefreshKey}
                             />
                         )}
                         {isCreatingGroup && (
@@ -229,6 +263,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 expenseId={expenseId}
                                 members={members}
                                 membersError={membersError}
+                                currentUserEmail={currentUserEmail}
                                 onBackToList={() => {
                                     if (location.state?.fromGroup === true) {
                                         navigate(-1);
@@ -246,10 +281,11 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     groups={groups ?? []}
                     initialGroupId={selectedGroup?.id ?? null}
                     initialMembers={members ?? undefined}
+                    currentUserEmail={currentUserEmail}
                     onClose={closeExpenseModal}
                     onExpenseCreated={(createdGroupId) => {
                         if (selectedGroup && createdGroupId === selectedGroup.id) {
-                            setExpenseRefreshKey((key) => key + 1);
+                            setTransactionRefreshKey((key) => key + 1);
                         }
                         closeExpenseModal();
                     }}
@@ -258,6 +294,29 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                         setIsCreatingGroup(true);
                     }}
                     onReturnFocus={() => (modalReturnFocusRef.current ?? addExpenseButtonRef.current)?.focus()}
+                />
+            )}
+            {isPaymentModalOpen && (
+                <AddPaymentModal
+                    groups={groups ?? []}
+                    initialGroupId={selectedGroupId ?? null}
+                    initialRecipientId={paymentModal.recipientId}
+                    openGroup={selectedGroupId === undefined ? null : { id: selectedGroupId, members, membersError, balance }}
+                    currentUser={currentUser}
+                    onClose={() => setPaymentModal(null)}
+                    onPaymentRecorded={(createdGroupId) => {
+                        if (createdGroupId === selectedGroupId) setTransactionRefreshKey((key) => key + 1);
+                        setPaymentRecorded(true);
+                        setPaymentModal(null);
+                    }}
+                    onCreateGroup={() => {
+                        setPaymentModal(null);
+                        setIsCreatingGroup(true);
+                    }}
+                    onReturnFocus={() => {
+                        const trigger = modalReturnFocusRef.current;
+                        (trigger?.isConnected ? trigger : paymentStatusRef.current)?.focus();
+                    }}
                 />
             )}
         </>

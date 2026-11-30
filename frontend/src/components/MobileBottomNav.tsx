@@ -6,6 +6,7 @@ interface MobileBottomNavProps {
   onGoHome: () => void;
   onAddExpense: () => void;
   addExpenseButtonRef?: Ref<HTMLButtonElement>;
+  onAddPayment?: (trigger: HTMLButtonElement) => void;
 }
 
 function MobileBottomNav({
@@ -13,6 +14,7 @@ function MobileBottomNav({
   onGoHome,
   onAddExpense,
   addExpenseButtonRef,
+  onAddPayment,
 }: MobileBottomNavProps) {
   return (
     <nav aria-label="Mobile navigation" className="mobile-bottom-nav border-top border-black">
@@ -63,7 +65,7 @@ function MobileBottomNav({
         <span>Add Expense</span>
       </button>
 
-      <button type="button" className="mobile-bottom-nav-item">
+      <button type="button" className="mobile-bottom-nav-item" onClick={(event) => onAddPayment?.(event.currentTarget)}>
         <svg
           width="20"
           height="20"

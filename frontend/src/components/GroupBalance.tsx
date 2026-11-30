@@ -1,68 +1,21 @@
-import { useEffect, useId, useState } from 'react';
-import api from '../api';
-
-interface MemberProfile {
-    id: number;
-    email: string;
-}
-
-interface MemberBalance {
-    userId: number;
-    paid: string;
-    owed: string;
-    net: string;
-}
-
-interface Transfer {
-    from: MemberProfile;
-    to: MemberProfile;
-    amount: string;
-}
-
-interface CurrencyBalance {
-    currency: string;
-    members: MemberBalance[];
-    transfers: Transfer[];
-}
-
-interface GroupBalanceResponse {
-    groupId: number;
-    members: MemberProfile[];
-    currencies: CurrencyBalance[];
-    generatedAt: string;
-}
+import { useId, type ReactNode } from 'react';
+import type { MemberProfile } from '../api';
+import useGroupBalance, { type GroupBalanceResult, type Transfer } from './useGroupBalance';
+import memberLabel from '../memberLabel';
 
 interface GroupBalanceProps {
     groupId: number;
     baseCurrency: string;
     refreshKey: number;
+    currentUserEmail: string | null;
 }
 
-function useGroupBalance(groupId: number, refreshKey: number) {
-    const [result, setResult] = useState<{
-        groupId: number;
-        refreshKey: number;
-        data: GroupBalanceResponse | 'error';
-    } | null>(null);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        api.get<GroupBalanceResponse>(`/api/groups/${groupId}/balances`, { signal: controller.signal })
-            .then(({ data }) => {
-                if (!controller.signal.aborted) setResult({ groupId, refreshKey, data });
-            }, () => {
-                if (!controller.signal.aborted) setResult({ groupId, refreshKey, data: 'error' });
-            });
-        return () => controller.abort();
-    }, [groupId, refreshKey]);
-
-    return result?.groupId === groupId && result.refreshKey === refreshKey ? result.data : null;
-}
-
-function SettlementList({ transfers, label, currencyCode }: {
+function SettlementList({ transfers, label, currencyCode, currentUserEmail, action }: {
     transfers: Transfer[];
     label: string;
     currencyCode?: string;
+    currentUserEmail: string | null;
+    action?: (transfer: Transfer) => ReactNode;
 }) {
     if (transfers.length === 0) return <p className="text-white-50 mb-0">Everyone is settled.</p>;
 
@@ -71,19 +24,31 @@ function SettlementList({ transfers, label, currencyCode }: {
             {transfers.map((transfer) => (
                 <li
                     key={`${transfer.from.id}-${transfer.to.id}`}
-                    className="zeroed-subcard d-flex flex-wrap justify-content-between gap-1 px-3 py-2 text-white"
+                    className="zeroed-subcard d-flex align-items-center justify-content-between gap-3 px-3 py-2 text-white"
                 >
-                    <span className="text-break">{transfer.from.email} pays {transfer.to.email}</span>
-                    <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>
+                    <div className="settlement-summary d-flex flex-column gap-1 text-break">
+                        <span>
+                            {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'owe' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
+                        </span>
+                        <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>
+                    </div>
+                    {action?.(transfer)}
                 </li>
             ))}
         </ul>
     );
 }
 
-export function SuggestedSettlements({ groupId, refreshKey }: { groupId: number; refreshKey: number }) {
+export function SuggestedSettlements({ balance, currentUserEmail, members, onPay }: {
+    balance: GroupBalanceResult;
+    currentUserEmail: string | null;
+    members: MemberProfile[] | null;
+    onPay: (recipientId: number, trigger: HTMLButtonElement) => void;
+}) {
     const headingId = useId();
-    const balance = useGroupBalance(groupId, refreshKey);
+    const currency = balance && balance !== 'error' ? balance.currencies[0] : undefined;
+    const currentUserId = members?.find((member) => member.email === currentUserEmail)?.id;
+    const net = currency?.members.find((member) => member.userId === currentUserId)?.net;
 
     return (
         <section aria-labelledby={headingId}>
@@ -92,12 +57,23 @@ export function SuggestedSettlements({ groupId, refreshKey }: { groupId: number;
                 <p className="alert alert-danger py-2 mb-0" role="alert">Failed to load suggested settlements.</p>
             ) : balance === null ? (
                 <p className="text-white-50 mb-0" role="status">Loading suggested settlements…</p>
-            ) : (
-                <SettlementList
-                    transfers={balance.currencies[0].transfers}
-                    currencyCode={balance.currencies[0].currency}
-                    label="Suggested settlements"
-                />
+            ) : currency && (
+                <>
+                    {net !== undefined && <p className="text-white-50 mb-2">Your net balance: <strong>{net} {currency.currency}</strong></p>}
+                    <SettlementList
+                        transfers={currency.transfers}
+                        currencyCode={currency.currency}
+                        label="Suggested settlements"
+                        currentUserEmail={currentUserEmail}
+                        action={(transfer) => currentUserId === transfer.from.id && members?.some((member) => member.id === transfer.to.id) && (
+                            <button type="button" className="btn btn-light btn-lg touch-target-btn flex-shrink-0 px-4 fw-semibold"
+                                aria-label={`Pay ${transfer.to.email}`}
+                                onClick={(event) => onPay(transfer.to.id, event.currentTarget)}>
+                                Pay
+                            </button>
+                        )}
+                    />
+                </>
             )}
         </section>
     );
@@ -109,7 +85,7 @@ function getNetClass(net: string) {
     return 'text-success';
 }
 
-function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) {
+function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserEmail }: GroupBalanceProps) {
     const balance = useGroupBalance(groupId, refreshKey);
 
     return (
@@ -142,7 +118,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                             const netClass = getNetClass(member.net);
                                             return (
                                                 <tr key={member.userId}>
-                                                    <th scope="row" className="fw-normal text-break">{profile?.email ?? `Member ${member.userId}`}</th>
+                                                    <th scope="row" className="fw-normal text-break">{profile ? memberLabel(profile.email, currentUserEmail) : `Member ${member.userId}`}</th>
                                                     <td className="text-end">{member.paid}</td>
                                                     <td className="text-end">{member.owed}</td>
                                                     <td className={`text-end fw-semibold ${netClass}`}>{member.net}</td>
@@ -160,7 +136,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                     const netClass = getNetClass(member.net);
                                     return (
                                         <li key={member.userId} className="zeroed-subcard p-3">
-                                            <div className="fw-semibold text-break mb-2">{profile?.email ?? `Member ${member.userId}`}</div>
+                                            <div className="fw-semibold text-break mb-2">{profile ? memberLabel(profile.email, currentUserEmail) : `Member ${member.userId}`}</div>
                                             <dl className="row g-2 mb-0 small">
                                                 <div className="col-4">
                                                     <dt className="text-white-50 fw-normal">Paid</dt>
@@ -181,7 +157,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                             </ul>
 
                             <h3 className="h6 mb-2">Suggested transfers</h3>
-                            <SettlementList transfers={currency.transfers} label="Suggested transfers" />
+                            <SettlementList transfers={currency.transfers} label="Suggested transfers" currentUserEmail={currentUserEmail} />
                         </section>
                     ))}
                 </div>

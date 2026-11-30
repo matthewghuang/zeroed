@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api, { type Expense } from '../api';
 import ErrorNotif from './ErrorNotif';
 import ExpenseForm from './ExpenseForm';
+import memberLabel from '../memberLabel';
 
 interface Member {
     id: number;
@@ -13,24 +14,18 @@ interface ExpenseViewProps {
     expenseId: string;
     members: Member[] | null;
     membersError?: string;
+    currentUserEmail: string | null;
     onBackToList: () => void;
 }
 
-function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackToList }: ExpenseViewProps) {
+function ExpenseView({ selectedGroup, expenseId, members, membersError, currentUserEmail, onBackToList }: ExpenseViewProps) {
     const { id: groupId, name, baseCurrency } = selectedGroup;
     const [expense, setExpense] = useState<Expense | null>(null);
-    const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
     const [isEditing, setIsEditing] = useState(false);
 
     useEffect(() => {
         const controller = new AbortController();
-        api.get<string>('/api/auth/me', { signal: controller.signal, responseType: 'text' })
-            .then(({ data }) => {
-                if (!controller.signal.aborted) setCurrentUserEmail(data);
-            }, () => {
-                // Keep the expense read-only when identity is unavailable.
-            });
         api.get<Expense>(`/api/expenses/${encodeURIComponent(expenseId)}`, { signal: controller.signal })
             .then(({ data }) => {
                 if (controller.signal.aborted) return;
@@ -54,6 +49,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackTo
                 baseCurrency={baseCurrency}
                 members={members}
                 membersError={membersError}
+                currentUserEmail={currentUserEmail}
                 expense={expense}
                 onExpenseCreated={(updatedExpense) => {
                     if (updatedExpense) setExpense(updatedExpense);
@@ -97,7 +93,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackTo
                         <p className="text-white-50 mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
                     )}
                     <p className="text-white-50 text-break mb-4">
-                        Paid by: <span>{expense.paidBy.email}</span> on {expense.date}
+                        Paid by: {memberLabel(expense.paidBy.email, currentUserEmail)} on {expense.date}
                     </p>
                     <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
                     {membersError ? (
@@ -106,12 +102,15 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackTo
                         <p className="text-white-50" role="status">Loading group members…</p>
                     ) : (
                         <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
-                            {expense.splits?.map((split) => (
-                                <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
-                                    <span className="text-break">{members.find((member) => member.id === split.userId)?.email ?? 'Unknown Member'}</span>
-                                    <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
-                                </li>
-                            ))}
+                            {expense.splits?.map((split) => {
+                                const member = members.find((member) => member.id === split.userId);
+                                return (
+                                    <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
+                                        <span className="text-break">{member ? memberLabel(member.email, currentUserEmail) : 'Unknown Member'}</span>
+                                        <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
                 </div>

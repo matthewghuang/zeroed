@@ -11,6 +11,7 @@ interface AppShellProps {
   onSelectGroupsOverview?: () => void;
   onAddExpense?: () => void;
   addExpenseButtonRef?: Ref<HTMLButtonElement>;
+  onAddPayment?: (trigger: HTMLButtonElement) => void;
   onSignOut?: () => void;
 }
 
@@ -29,6 +30,7 @@ function AppShell({
   onSelectGroupsOverview,
   onAddExpense,
   addExpenseButtonRef,
+  onAddPayment,
   onSignOut,
 }: AppShellProps) {
   const [isDesktop, setIsDesktop] = useState(getInitialIsDesktop);
@@ -50,6 +52,7 @@ function AppShell({
   return (
     <div
       className="app-shell d-flex flex-column"
+      inert={inertBackground}
       style={
         backgroundImage
           ? {
@@ -65,26 +68,23 @@ function AppShell({
         Skip to main content
       </a>
 
-      <div className="flex-shrink-0" inert={inertBackground}>
+      <div className="flex-shrink-0">
         <MainHeader
           onSelectGroupsOverview={onSelectGroupsOverview}
           onAddExpense={onAddExpense}
           addExpenseButtonRef={addExpenseButtonRef}
+          onAddPayment={onAddPayment}
           onSignOut={onSignOut}
         />
       </div>
 
-      <div className="app-shell-body d-flex flex-grow-1 min-w-0" inert={inertBackground}>
+      <div className="app-shell-body d-flex flex-grow-1 min-w-0">
         <main id="main-content" className="app-main flex-grow-1 min-w-0">
           {children}
         </main>
       </div>
 
-      {!isDesktop && bottomNav && (
-        <div inert={inertBackground}>
-          {bottomNav}
-        </div>
-      )}
+      {!isDesktop && bottomNav}
     </div>
   );
 }

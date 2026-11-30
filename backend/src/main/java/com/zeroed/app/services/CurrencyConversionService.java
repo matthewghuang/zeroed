@@ -84,7 +84,7 @@ public class CurrencyConversionService {
                     .retrieve()
                     .body(ProviderResponse.class);
         } catch (RuntimeException exception) {
-            throw unavailable("Exchange rates are unavailable. Your expense was not saved. Please try again.");
+            throw unavailable("Exchange rates are unavailable. Please try again.");
         }
         if (response == null || !key.source().equals(response.base()) || !key.target().equals(response.quote())
                 || response.date() == null || response.date().isAfter(requestDate)
