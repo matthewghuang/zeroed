@@ -8,18 +8,17 @@ function LoginPage() {
     const [isRegistering, setIsRegistering] = useState(false);
 
     return (
-        <div className="d-flex flex-column vh-100 overflow-hidden" style={{
+        <div className="app-shell d-flex flex-column" style={{
             backgroundImage: `url(${bgImage})`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             backgroundRepeat: 'no-repeat'
         }}>
-
             <LoginHeader />
 
-            <div className="container d-flex flex-column vh-100 flex-grow-1 justify-content-center">
+            <div className="container d-flex flex-column flex-grow-1 justify-content-center py-4">
                 <div className="row justify-content-center">
-                    <div className="col-md-6 col-lg-4">
+                    <div className="col-12 col-sm-10 col-md-6 col-lg-4">
                         <main className="form-container">
                             {isRegistering ? (
                                 <RegisterForm onSwitchToLogin={() => setIsRegistering(false)} />
@@ -31,7 +30,7 @@ function LoginPage() {
                 </div>
             </div>
         </div>
-    )
+    );
 }
 
-export default LoginPage
+export default LoginPage;

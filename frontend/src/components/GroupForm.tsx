@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import api from "../api";
 import currencies from "../currencies";
 import LoginNotif from "./ErrorNotif";
@@ -15,7 +15,7 @@ function GroupForm({ onSwitchToView, onGroupCreated }: GroupFormProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const handleForm = async (e: any) => {
+  const handleForm = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     try {
@@ -31,7 +31,7 @@ function GroupForm({ onSwitchToView, onGroupCreated }: GroupFormProps) {
       setSuccessMessage("Group Creation Successful!");
       await new Promise((resolve) => setTimeout(resolve, 2000));
       onSwitchToView();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Group creation failed", error);
       const msg = "Group creation failed. Empty box.";
       setErrorMessage(msg);
@@ -39,10 +39,8 @@ function GroupForm({ onSwitchToView, onGroupCreated }: GroupFormProps) {
   };
 
   return (
-    <div
-      className="group-container card border border-secondary text-white mb-3 shadow-lg p-4"
-      style={{ backgroundColor: "#342835" }}
-    >
+    <div className="group-container zeroed-form-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4">
+      <h1 className="h4 text-center mb-3">Create Group</h1>
       <form onSubmit={handleForm}>
         <div className="form-group">
           <label htmlFor="groupName" className="form-label">
@@ -55,7 +53,8 @@ function GroupForm({ onSwitchToView, onGroupCreated }: GroupFormProps) {
             value={groupName}
             placeholder="group name..."
             onChange={(e) => setGroupName(e.target.value)}
-          ></input>
+          />
+        </div>
         <div className="form-group mt-3">
           <label htmlFor="baseCurrency" className="form-label">Base currency:</label>
           <select
@@ -68,10 +67,12 @@ function GroupForm({ onSwitchToView, onGroupCreated }: GroupFormProps) {
             {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>
         </div>
-        </div>
-        <div className="text-center mt-3 mb-3">
-          <button type="submit" className="btn btn-secondary text-center">
+        <div className="d-flex flex-column flex-sm-row gap-2 mt-4 mb-3">
+          <button type="submit" className="btn btn-secondary touch-target-btn flex-sm-fill">
             Create Group
+          </button>
+          <button type="button" onClick={onSwitchToView} className="btn btn-outline-light touch-target-btn flex-sm-fill">
+            Cancel
           </button>
         </div>
         {successMessage && (
