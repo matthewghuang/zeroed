@@ -1,11 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginHeader from "./LoginHeader";
 import MainHeader from "./MainHeader";
+import { mockViewportWidth } from "../test/setup";
 
 describe("Header CSS wordmark", () => {
+  beforeEach(() => {
+    mockViewportWidth(1280);
+  });
+
   it("renders the Zeroed text wordmark link without a raster image in MainHeader", () => {
     render(
       <MemoryRouter>
@@ -63,6 +68,78 @@ describe("Header CSS wordmark", () => {
 
     await user.click(within(banner).getByRole("button", { name: "Logout" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a mobile dropdown from Groups for Expenses and Balance while keeping Logout visible", async () => {
+    const user = userEvent.setup();
+    const viewport = mockViewportWidth(375);
+    const onSelectGroupsOverview = vi.fn();
+    const onSignOut = vi.fn();
+
+    render(
+      <MemoryRouter initialEntries={["/groups/1"]}>
+        <MainHeader
+          onSelectGroupsOverview={onSelectGroupsOverview}
+          onSignOut={onSignOut}
+        />
+        <main>
+          <button type="button">Outside target</button>
+        </main>
+      </MemoryRouter>,
+    );
+
+    const banner = screen.getByRole("banner");
+    const primaryNav = within(banner).getByRole("navigation", { name: "Primary navigation" });
+    const groupsTrigger = within(primaryNav).getByRole("button", { name: "Groups" });
+    const logoutButton = within(banner).getByRole("button", { name: "Logout" });
+
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(groupsTrigger.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(logoutButton.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(within(banner).queryByRole("button", { name: "Expenses" })).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button", { name: "Balance" })).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button", { name: "Notifs" })).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button", { name: "Profile" })).not.toBeInTheDocument();
+
+    await user.click(groupsTrigger);
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "true");
+
+    const groupsOption = within(primaryNav).getByRole("link", { name: "Groups" });
+    const expensesOption = within(primaryNav).getByRole("button", { name: "Expenses" });
+    const balanceOption = within(primaryNav).getByRole("button", { name: "Balance" });
+
+    for (const option of [groupsOption, expensesOption, balanceOption]) {
+      const icon = option.querySelector("svg");
+      expect(icon).not.toBeNull();
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+    }
+
+    await user.click(expensesOption);
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(within(banner).queryByRole("button", { name: "Expenses" })).not.toBeInTheDocument();
+
+    await user.click(groupsTrigger);
+    await user.keyboard("{Escape}");
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "false");
+    expect(groupsTrigger).toHaveFocus();
+
+    await user.click(groupsTrigger);
+    await user.click(screen.getByRole("button", { name: "Outside target" }));
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(groupsTrigger);
+    await user.click(within(primaryNav).getByRole("link", { name: "Groups" }));
+    expect(onSelectGroupsOverview).toHaveBeenCalledTimes(1);
+    expect(groupsTrigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(logoutButton);
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      viewport.resizeTo(768);
+    });
+    expect(within(primaryNav).getByRole("button", { name: "Expenses" })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole("button", { name: "Balance" })).toBeInTheDocument();
   });
 
   it("renders the Zeroed text wordmark without a raster image in LoginHeader", () => {
