@@ -22,8 +22,8 @@ const sampleGroups: Group[] = [
 ];
 
 const roadTripMembers = [
-  { id: 10, email: "alice@example.com" },
   { id: 11, email: "bob@example.com" },
+  { id: 10, email: "alice@example.com" },
 ];
 
 const roommatesMembers = [
@@ -53,6 +53,7 @@ describe("GroupPage responsive layout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedApi.get.mockImplementation(async (url: string) => {
+      if (url === "/api/auth/me") return { data: "alice@example.com" };
       if (url === "/api/groups") return { data: sampleGroups };
       if (url === "/api/groups/1/members") return { data: roadTripMembers };
       if (url === "/api/groups/2/members") return { data: roommatesMembers };
@@ -80,12 +81,17 @@ describe("GroupPage responsive layout", () => {
     const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
     expect(groupSelect.value).toBe("1");
     expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
+    const paidBy = within(dialog).getByLabelText("Paid by:");
+    expect(paidBy).toHaveDisplayValue("alice@example.com");
+    await user.selectOptions(paidBy, "11");
+    expect(paidBy).toHaveDisplayValue("bob@example.com");
 
     await user.selectOptions(groupSelect, "2");
 
     expect(groupSelect.value).toBe("2");
     expect(await within(dialog).findByLabelText("charlie@example.com")).toBeInTheDocument();
     expect(within(dialog).queryByLabelText("bob@example.com")).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("alice@example.com");
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
@@ -177,6 +183,7 @@ describe("GroupPage responsive layout", () => {
     const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
     expect(groupSelect.value).toBe("1");
     expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("alice@example.com");
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();

@@ -40,6 +40,7 @@ function AddExpenseModal({
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(
     () => initialGroupId ?? groups[0]?.id ?? null,
   );
+  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [fetchedMembers, setFetchedMembers] = useState<{
     groupId: number;
     members: Member[];
@@ -56,21 +57,39 @@ function AddExpenseModal({
 
   const activeGroup = groups.find((group) => group.id === selectedGroupId) ?? groups[0] ?? null;
   const activeGroupId = activeGroup?.id ?? null;
+  const hasActiveGroup = activeGroupId !== null;
   const usesInitialMembers =
-    activeGroupId !== null && initialGroupId !== null && activeGroupId === initialGroupId && initialMembers !== undefined;
+    hasActiveGroup && initialGroupId !== null && activeGroupId === initialGroupId && initialMembers !== undefined;
 
   const isLoadingMembers =
-    activeGroupId !== null && !usesInitialMembers && fetchedMembers?.groupId !== activeGroupId;
+    hasActiveGroup && !usesInitialMembers && fetchedMembers?.groupId !== activeGroupId;
   const resolvedMembers = usesInitialMembers
     ? initialMembers
     : fetchedMembers?.groupId === activeGroupId
       ? fetchedMembers.members
       : [];
+  const defaultPaidByUserId = currentUserEmail === null
+    ? undefined
+    : resolvedMembers.find((member) => member.email === currentUserEmail)?.id;
   const membersError = usesInitialMembers
     ? ""
     : fetchedMembers?.groupId === activeGroupId
       ? fetchedMembers.error
       : "";
+
+  useEffect(() => {
+    if (!hasActiveGroup) return;
+
+    const controller = new AbortController();
+    api.get<string>("/api/auth/me", { signal: controller.signal, responseType: "text" })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setCurrentUserEmail(data);
+      }, () => {
+        // The user can still select a payer when identity is unavailable.
+      });
+
+    return () => controller.abort();
+  }, [hasActiveGroup]);
 
   useEffect(() => {
     if (activeGroupId === null || usesInitialMembers) return;
@@ -205,6 +224,7 @@ function AddExpenseModal({
                 groupId={activeGroup.id}
                 baseCurrency={activeGroup.baseCurrency}
                 members={resolvedMembers}
+                defaultPaidByUserId={defaultPaidByUserId}
                 expense={null}
                 onExpenseCreated={() => onExpenseCreated(activeGroup.id)}
               />

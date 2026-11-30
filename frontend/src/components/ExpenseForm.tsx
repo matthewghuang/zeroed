@@ -22,11 +22,12 @@ interface ExpenseFormProps {
   groupId: number;
   baseCurrency: string;
   members: Member[];
+  defaultPaidByUserId?: number;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
 }
 
-function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated }: ExpenseFormProps) {
+function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expense, onExpenseCreated }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense?.amount ?? "");
   const [currency, setCurrency] = useState(expense?.currency ?? baseCurrency);
@@ -37,7 +38,8 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
     const day = String(today.getDate()).padStart(2, "0");
     return `${today.getFullYear()}-${month}-${day}`;
   });
-  const [paidByUserId, setPaidByUserId] = useState<number | "">(expense?.paidBy.id ?? "");
+  const [paidByOverride, setPaidByOverride] = useState<number | "">();
+  const paidByUserId = paidByOverride ?? expense?.paidBy.id ?? defaultPaidByUserId ?? "";
   const [participantIds, setParticipantIds] = useState<number[]>(expense?.splits.map((split) => split.userId) ?? members.map((member) => member.id));
   const [quote, setQuote] = useState<Quote | null>(expense);
   const [quoteLoading, setQuoteLoading] = useState(false);
@@ -136,7 +138,7 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
           <label htmlFor="date" className="form-label mt-2">Expense date:</label>
           <input type="date" id="date" className="form-control" value={date} onChange={(e) => setDate(e.target.value)} />
           <label htmlFor="paidBy" className="form-label mt-2">Paid by:</label>
-          <select id="paidBy" className="form-select" value={paidByUserId} onChange={(e) => setPaidByUserId(e.target.value ? Number(e.target.value) : "")} required>
+          <select id="paidBy" className="form-select" value={paidByUserId} onChange={(e) => setPaidByOverride(e.target.value ? Number(e.target.value) : "")} required>
             <option value="">Select member…</option>
             {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
             {expense && !members.some((member) => member.id === expense.paidBy.id) && (
