@@ -42,6 +42,17 @@ const roadTripExpenses = [
   { ...latestExpense, id: 22, description: "Hotel deposit", date: "2026-11-27" },
 ];
 
+type Member = (typeof roadTripMembers)[number];
+
+function balanceResponse(group: Group, transfers: { from: Member; to: Member; amount: string }[] = []) {
+  return { data: {
+    groupId: group.id,
+    members: [],
+    currencies: [{ currency: group.baseCurrency, members: [], transfers }],
+    generatedAt: "2026-11-30T00:00:00Z",
+  } };
+}
+
 function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Group[] = sampleGroups) {
   mockViewportWidth(viewportWidth);
   return render(
@@ -70,6 +81,8 @@ describe("GroupPage responsive layout", () => {
       if (url === "/api/groups/2/members") return { data: roommatesMembers };
       if (url === "/api/groups/1/expenses") return { data: roadTripExpenses };
       if (url === "/api/expenses/21") return { data: latestExpense };
+      const balanceGroup = sampleGroups.find(({ id }) => url === `/api/groups/${id}/balances`);
+      if (balanceGroup) return balanceResponse(balanceGroup);
       return { data: [] };
     });
   });
@@ -239,14 +252,20 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
   });
 
-  it("adds a new expense to the top of the open ledger after saving", async () => {
+  it("refreshes the open ledger and suggested settlements after saving an expense", async () => {
     const user = userEvent.setup();
     const newExpense = { ...latestExpense, id: 23, description: "Dinner", date: "2026-11-30" };
     let expenses = roadTripExpenses;
     const get = mockedApi.get.getMockImplementation()!;
-    mockedApi.get.mockImplementation(async (url) =>
-      url === "/api/groups/1/expenses" ? { data: expenses } : get(url),
-    );
+    mockedApi.get.mockImplementation(async (url) => {
+      if (url === "/api/groups/1/expenses") return { data: expenses };
+      if (url === "/api/groups/1/balances" && expenses !== roadTripExpenses) {
+        return balanceResponse(sampleGroups[0], [
+          { from: roadTripMembers[0], to: roadTripMembers[1], amount: "30.00" },
+        ]);
+      }
+      return get(url);
+    });
     mockedApi.post.mockImplementation(async (url) => {
       if (url === "/api/groups/1/expenses") expenses = [newExpense, ...expenses];
       return { data: newExpense };
@@ -254,6 +273,8 @@ describe("GroupPage responsive layout", () => {
     renderGroupRoute("/groups/1", 1280);
 
     const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const settlements = screen.getByRole("region", { name: "Suggested settlements" });
+    expect(await within(settlements).findByText("Everyone is settled.")).toBeVisible();
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Add Expense" }));
     const dialog = within(screen.getByRole("dialog", { name: "Add expense" }));
     await dialog.findByRole("option", { name: "alice@example.com" });
@@ -265,6 +286,29 @@ describe("GroupPage responsive layout", () => {
     await within(ledger).findByRole("button", { name: /Dinner/ });
     expect(within(ledger).getAllByRole("listitem")[0]).toHaveTextContent("Dinner");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
+    expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
+    expect(within(settlements).getByText("30.00 CAD")).toBeVisible();
+  });
+
+  it("keeps settlement loading and errors separate from the ledger and members", async () => {
+    let rejectBalances!: (error: Error) => void;
+    const balancesResponse = new Promise<never>((_, reject) => { rejectBalances = reject; });
+    const get = mockedApi.get.getMockImplementation()!;
+    mockedApi.get.mockImplementation((url) =>
+      url === "/api/groups/1/balances" ? balancesResponse : get(url),
+    );
+    renderGroupRoute("/groups/1", 375);
+
+    const settlements = await screen.findByRole("region", { name: "Suggested settlements" });
+    expect(within(settlements).getByRole("status")).toHaveTextContent("Loading suggested settlements");
+    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const members = screen.getByRole("complementary", { name: "Members" });
+    await within(members).findByText("bob@example.com");
+
+    rejectBalances(new Error("Network error"));
+    expect(await within(settlements).findByRole("alert")).toHaveTextContent("Failed to load suggested settlements.");
+    expect(ledger).toBeVisible();
+    expect(within(members).getByText("bob@example.com")).toBeVisible();
   });
 
   it("renders an empty state card when the user has no groups", async () => {

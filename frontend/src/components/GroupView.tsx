@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import api, { type Expense } from "../api";
 import ErrorNotif from './ErrorNotif';
 import ExpenseList from './ExpenseList';
+import { SuggestedSettlements } from './GroupBalance';
 
 interface Member {
     id: number;
@@ -63,38 +64,41 @@ function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, on
                     refreshKey={expenseRefreshKey}
                     onSelectExpense={onSelectExpense}
                 />
-                <aside aria-labelledby="group-members-heading">
-                    <h2 id="group-members-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Members</h2>
-                    {membersError ? (
-                        <ErrorNotif message={membersError} />
-                    ) : members === null ? (
-                        <p className="text-white-50" role="status">Loading group members…</p>
-                    ) : (
-                        <ul className="list-group list-group-flush bg-transparent">
-                            {members.map((member) => (
-                                <li key={member.id} className="list-group-item bg-transparent text-white border-secondary px-0 text-break">
-                                    {member.email}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    <form onSubmit={handleForm} className="mt-3">
-                        <label htmlFor="add-member-email" className="form-label">Member email</label>
-                        <div className="d-grid gap-2">
-                            <input
-                                id="add-member-email"
-                                type="email"
-                                className="form-control"
-                                placeholder="email@example.com"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                            />
-                            <button type="submit" className="btn btn-outline-light touch-target-btn">Add Member</button>
-                        </div>
-                        {successMessage && <div className="mt-3"><ErrorNotif message={successMessage} type="success" /></div>}
-                        {errorMessage && <div className="mt-3"><ErrorNotif message={errorMessage} /></div>}
-                    </form>
-                </aside>
+                <div className="d-flex flex-column gap-4">
+                    <SuggestedSettlements groupId={selectedGroup.id} refreshKey={expenseRefreshKey} />
+                    <aside aria-labelledby="group-members-heading">
+                        <h2 id="group-members-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Members</h2>
+                        {membersError ? (
+                            <ErrorNotif message={membersError} />
+                        ) : members === null ? (
+                            <p className="text-white-50" role="status">Loading group members…</p>
+                        ) : (
+                            <ul className="list-group list-group-flush bg-transparent">
+                                {members.map((member) => (
+                                    <li key={member.id} className="list-group-item bg-transparent text-white border-secondary px-0 text-break">
+                                        {member.email}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <form onSubmit={handleForm} className="mt-3">
+                            <label htmlFor="add-member-email" className="form-label">Member email</label>
+                            <div className="d-grid gap-2">
+                                <input
+                                    id="add-member-email"
+                                    type="email"
+                                    className="form-control"
+                                    placeholder="email@example.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                />
+                                <button type="submit" className="btn btn-outline-light touch-target-btn">Add Member</button>
+                            </div>
+                            {successMessage && <div className="mt-3"><ErrorNotif message={successMessage} type="success" /></div>}
+                            {errorMessage && <div className="mt-3"><ErrorNotif message={errorMessage} /></div>}
+                        </form>
+                    </aside>
+                </div>
             </div>
         </section>
     );

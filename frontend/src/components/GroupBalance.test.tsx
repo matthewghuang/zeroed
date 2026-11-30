@@ -62,7 +62,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
     expect(within(transfers).getByText("30.00")).toBeInTheDocument();
   });
 
-  it("shows the member form without mounting balances in GroupView", async () => {
+  it("shows suggested settlements above members without the full balance view", async () => {
     render(
       <GroupView
         selectedGroup={{ id: 1, name: "Road Trip" }}
@@ -76,10 +76,14 @@ describe("GroupBalance and GroupView mobile layout", () => {
     );
 
     const members = screen.getByRole("complementary", { name: "Members" });
+    const settlements = screen.getByRole("region", { name: "Suggested settlements" });
+    expect(settlements.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
+    expect(within(settlements).getByText("30.00 CAD")).toBeVisible();
     expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
-    expect(await screen.findByText("No expenses recorded yet.")).toBeVisible();
     expect(screen.queryByText(/^Balances \(/)).not.toBeInTheDocument();
-    expect(mockedApi.get.mock.calls.map(([url]) => url)).not.toContain("/api/groups/1/balances");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Member balances" })).not.toBeInTheDocument();
   });
 });
