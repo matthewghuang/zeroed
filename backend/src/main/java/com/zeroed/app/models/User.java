@@ -40,6 +40,9 @@ public class User {
 	@NotBlank
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
+    @Size(max = 30)
+    @Column(name = "username", length = 30, unique = true)
+    private String username;
 
 	@NotNull
     @Enumerated(EnumType.STRING)
@@ -88,4 +91,12 @@ public class User {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public String getUsername() {
+        return username;
+}
+
+    public void setUsername(String username) {
+        this.username = username;
+}
 }
