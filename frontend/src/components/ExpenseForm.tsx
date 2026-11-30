@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import axios from "axios";
 import api, { type Expense } from "../api";
 import currencies from "../currencies";
@@ -21,16 +21,18 @@ function requestError(error: unknown, fallback: string) {
 interface ExpenseFormProps {
   groupId: number;
   baseCurrency: string;
-  members: Member[];
+  members: Member[] | null;
+  membersError?: string;
   defaultPaidByUserId?: number;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
 }
 
-function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expense, onExpenseCreated }: ExpenseFormProps) {
+function ExpenseForm({ groupId, baseCurrency, members, membersError, defaultPaidByUserId, expense, onExpenseCreated }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense?.amount ?? "");
-  const [currency, setCurrency] = useState(expense?.currency ?? baseCurrency);
+  const [currencyOverride, setCurrencyOverride] = useState<string>();
+  const currency = currencyOverride ?? expense?.currency ?? baseCurrency;
   const [date, setDate] = useState(() => {
     if (expense) return expense.date;
     const today = new Date();
@@ -38,15 +40,39 @@ function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expe
     const day = String(today.getDate()).padStart(2, "0");
     return `${today.getFullYear()}-${month}-${day}`;
   });
-  const [paidByOverride, setPaidByOverride] = useState<number | "">();
-  const paidByUserId = paidByOverride ?? expense?.paidBy.id ?? defaultPaidByUserId ?? "";
-  const [participantIds, setParticipantIds] = useState<number[]>(expense?.splits.map((split) => split.userId) ?? members.map((member) => member.id));
+  const [memberSelection, setMemberSelection] = useState<{
+    groupId: number;
+    paidBy?: number | "";
+    participantIds?: number[];
+  }>(() => ({ groupId }));
+  const paidByUserId = memberSelection.paidBy ?? expense?.paidBy.id ?? defaultPaidByUserId ?? "";
+  const defaultParticipantIds = useMemo(
+    () => expense?.splits.map((split) => split.userId) ?? members?.map((member) => member.id) ?? [],
+    [expense, members],
+  );
+  const participantIds = memberSelection.participantIds ?? defaultParticipantIds;
   const [quote, setQuote] = useState<Quote | null>(expense);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
   const [quoteAttempt, setQuoteAttempt] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const quoteSequence = useRef(0);
+
+  if (memberSelection.groupId !== groupId) {
+    setMemberSelection({ groupId });
+    setQuote(null);
+    setQuoteError("");
+    setErrorMessage("");
+  }
+
+  const canSubmit = members !== null && quote && quote.amount === amount && quote.currency === currency && !quoteLoading && !quoteError;
+
+  const changeParticipant = (userId: number, checked: boolean) => {
+    setMemberSelection({
+      ...memberSelection,
+      participantIds: checked ? [...participantIds, userId] : participantIds.filter((id) => id !== userId),
+    });
+  };
 
   useEffect(() => {
     const sequence = ++quoteSequence.current;
@@ -82,7 +108,7 @@ function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expe
 
   const handleForm = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!quote || quote.amount !== amount || quote.currency !== currency || quoteLoading || quoteError) return;
+    if (!canSubmit) return;
     try {
       setErrorMessage("");
       await api.get("/api/auth/csrf");
@@ -118,7 +144,7 @@ function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expe
           <label htmlFor="amount" className="form-label mt-2">Amount ({currency}):</label>
           <input type="number" min="0" step="any" id="amount" className="form-control" value={amount} placeholder="0.00" onChange={(e) => setAmount(e.target.value)} required />
           <label htmlFor="currency" className="form-label mt-2">Currency:</label>
-          <select id="currency" className="form-select" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          <select id="currency" className="form-select" value={currency} onChange={(e) => setCurrencyOverride(e.target.value)}>
             {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
             {!currencies.includes(currency) && <option value={currency}>{currency}</option>}
           </select>
@@ -138,33 +164,38 @@ function ExpenseForm({ groupId, baseCurrency, members, defaultPaidByUserId, expe
           <label htmlFor="date" className="form-label mt-2">Expense date:</label>
           <input type="date" id="date" className="form-control" value={date} onChange={(e) => setDate(e.target.value)} />
           <label htmlFor="paidBy" className="form-label mt-2">Paid by:</label>
-          <select id="paidBy" className="form-select" value={paidByUserId} onChange={(e) => setPaidByOverride(e.target.value ? Number(e.target.value) : "")} required>
+          <select id="paidBy" className="form-select" value={paidByUserId} disabled={members === null} required
+            onChange={(e) => setMemberSelection({ ...memberSelection, paidBy: e.target.value ? Number(e.target.value) : "" })}>
             <option value="">Select member…</option>
-            {members.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
-            {expense && !members.some((member) => member.id === expense.paidBy.id) && (
+            {members?.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
+            {expense && !members?.some((member) => member.id === expense.paidBy.id) && (
               <option value={expense.paidBy.id}>{expense.paidBy.email} (former member)</option>
             )}
           </select>
           <fieldset className="mt-3">
             <legend className="fs-6 mb-2">Split among members ({baseCurrency})</legend>
-            {members.map((member) => (
+            {members === null && (membersError
+              ? <LoginNotif message={membersError} />
+              : <p className="text-white-50 mb-0" role="status">Loading group members…</p>
+            )}
+            {members?.map((member) => (
               <label key={member.id} className="split-checkbox-row text-break">
                 <input type="checkbox" className="form-check-input" checked={participantIds.includes(member.id)}
-                  onChange={(event) => setParticipantIds((current) => event.target.checked ? [...current, member.id] : current.filter((id) => id !== member.id))} />
+                  onChange={(event) => changeParticipant(member.id, event.target.checked)} />
                 <span>{member.email}</span>
               </label>
             ))}
-            {expense?.splits.filter((split) => !members.some((member) => member.id === split.userId)).map((split) => (
+            {expense?.splits.filter((split) => !members?.some((member) => member.id === split.userId)).map((split) => (
               <label key={split.userId} className="split-checkbox-row text-break">
                 <input type="checkbox" className="form-check-input" checked={participantIds.includes(split.userId)}
-                  onChange={(event) => setParticipantIds((current) => event.target.checked ? [...current, split.userId] : current.filter((id) => id !== split.userId))} />
+                  onChange={(event) => changeParticipant(split.userId, event.target.checked)} />
                 <span>Former member #{split.userId}</span>
               </label>
             ))}
           </fieldset>
         </div>
         <div className="d-grid d-sm-flex justify-content-sm-center mt-3 mb-3">
-          <button type="submit" className="btn btn-secondary touch-target-btn" disabled={!quote || quote.amount !== amount || quote.currency !== currency || quoteLoading || Boolean(quoteError)}>
+          <button type="submit" className="btn btn-secondary touch-target-btn" disabled={!canSubmit}>
             {expense ? "Save Changes" : "Create Expense"}
           </button>
         </div>

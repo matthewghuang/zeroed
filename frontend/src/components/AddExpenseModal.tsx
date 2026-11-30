@@ -1,7 +1,5 @@
-import axios from "axios";
 import { useEffect, useRef, useState } from "react";
 import api from "../api";
-import ErrorNotif from "./ErrorNotif";
 import ExpenseForm from "./ExpenseForm";
 
 const FOCUSABLE_SELECTOR =
@@ -41,11 +39,9 @@ function AddExpenseModal({
     () => initialGroupId ?? groups[0]?.id ?? null,
   );
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
-  const [fetchedMembers, setFetchedMembers] = useState<{
-    groupId: number;
-    members: Member[];
-    error: string;
-  } | null>(null);
+  const [fetchedMembers, setFetchedMembers] = useState<(
+    { groupId: number } & ({ members: Member[]; error?: never } | { members?: never; error: string })
+  ) | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const onReturnFocusRef = useRef(onReturnFocus);
@@ -61,21 +57,11 @@ function AddExpenseModal({
   const usesInitialMembers =
     hasActiveGroup && initialGroupId !== null && activeGroupId === initialGroupId && initialMembers !== undefined;
 
-  const isLoadingMembers =
-    hasActiveGroup && !usesInitialMembers && fetchedMembers?.groupId !== activeGroupId;
-  const resolvedMembers = usesInitialMembers
-    ? initialMembers
-    : fetchedMembers?.groupId === activeGroupId
-      ? fetchedMembers.members
-      : [];
+  const groupMembers = fetchedMembers?.groupId === activeGroupId ? fetchedMembers : null;
+  const members = usesInitialMembers ? initialMembers : groupMembers?.members ?? null;
   const defaultPaidByUserId = currentUserEmail === null
     ? undefined
-    : resolvedMembers.find((member) => member.email === currentUserEmail)?.id;
-  const membersError = usesInitialMembers
-    ? ""
-    : fetchedMembers?.groupId === activeGroupId
-      ? fetchedMembers.error
-      : "";
+    : members?.find((member) => member.email === currentUserEmail)?.id;
 
   useEffect(() => {
     if (!hasActiveGroup) return;
@@ -97,16 +83,12 @@ function AddExpenseModal({
     const controller = new AbortController();
     api
       .get<Member[]>(`/api/groups/${activeGroupId}/members`, { signal: controller.signal })
-      .then((response) => {
-        setFetchedMembers({ groupId: activeGroupId, members: response.data, error: "" });
-      })
-      .catch((error: unknown) => {
-        if (axios.isCancel(error)) return;
-        setFetchedMembers({
-          groupId: activeGroupId,
-          members: [],
-          error: "Unable to load group members. Please try again.",
-        });
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setFetchedMembers({ groupId: activeGroupId, members: data });
+      }, () => {
+        if (!controller.signal.aborted) {
+          setFetchedMembers({ groupId: activeGroupId, error: "Unable to load group members. Please try again." });
+        }
       });
 
     return () => controller.abort();
@@ -212,23 +194,15 @@ function AddExpenseModal({
               </select>
             </div>
 
-            {isLoadingMembers ? (
-              <p className="text-white-50 mb-0" role="status">
-                Loading group members…
-              </p>
-            ) : membersError ? (
-              <ErrorNotif message={membersError} />
-            ) : (
-              <ExpenseForm
-                key={activeGroup.id}
-                groupId={activeGroup.id}
-                baseCurrency={activeGroup.baseCurrency}
-                members={resolvedMembers}
-                defaultPaidByUserId={defaultPaidByUserId}
-                expense={null}
-                onExpenseCreated={() => onExpenseCreated(activeGroup.id)}
-              />
-            )}
+            <ExpenseForm
+              groupId={activeGroup.id}
+              baseCurrency={activeGroup.baseCurrency}
+              members={members}
+              membersError={usesInitialMembers ? undefined : groupMembers?.error}
+              defaultPaidByUserId={defaultPaidByUserId}
+              expense={null}
+              onExpenseCreated={() => onExpenseCreated(activeGroup.id)}
+            />
 
             <div className="d-grid d-sm-flex justify-content-sm-end mt-3">
               <button

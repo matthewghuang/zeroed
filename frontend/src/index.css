@@ -392,6 +392,10 @@ textarea:focus-visible,
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
 }
 
+.expense-modal-dialog:has(form) {
+  align-self: flex-start;
+}
+
 .expense-modal-header {
   display: flex;
   align-items: center;

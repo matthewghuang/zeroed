@@ -92,9 +92,61 @@ describe("GroupPage responsive layout", () => {
     expect(await within(dialog).findByLabelText("charlie@example.com")).toBeInTheDocument();
     expect(within(dialog).queryByLabelText("bob@example.com")).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText("Paid by:")).toHaveDisplayValue("alice@example.com");
+    expect(within(dialog).getByRole("combobox", { name: "Currency:" })).toHaveValue("USD");
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the expense draft visible while switching groups and submits it with the new group's members", async () => {
+    const user = userEvent.setup();
+    renderGroupRoute("/groups", 375);
+    await screen.findByRole("heading", { name: "Groups" });
+    const bottomNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    await user.click(within(bottomNav).getByRole("button", { name: "Add Expense" }));
+
+    const dialog = within(screen.getByRole("dialog", { name: "Add expense" }));
+    await dialog.findByRole("option", { name: "bob@example.com" });
+    const description = dialog.getByRole("textbox", { name: "Description:" });
+    const currency = dialog.getByRole("combobox", { name: "Currency:" });
+    const paidBy = dialog.getByRole("combobox", { name: "Paid by:" });
+    const submit = dialog.getByRole("button", { name: "Create Expense" });
+    await user.selectOptions(paidBy, "11");
+    await user.click(dialog.getByRole("checkbox", { name: "alice@example.com" }));
+    await user.type(description, "Train tickets");
+    await user.selectOptions(currency, "EUR");
+
+    mockedApi.post.mockImplementation(async (url: string) => ({
+      data: url === "/api/groups/1/expenses/quote"
+        ? { baseCurrency: "CAD", convertedAmount: "30.00" }
+        : { baseCurrency: "USD", convertedAmount: "25.00" },
+    }));
+    await user.type(dialog.getByRole("spinbutton", { name: "Amount (EUR):" }), "20");
+    await dialog.findByText("30.00 CAD");
+    expect(submit).toBeEnabled();
+
+    let resolveMembers!: (response: { data: typeof roommatesMembers }) => void;
+    mockedApi.get.mockReturnValueOnce(new Promise((resolve) => { resolveMembers = resolve; }));
+    await user.selectOptions(dialog.getByRole("combobox", { name: "Group" }), "2");
+
+    expect(dialog.getByText("Loading group members…")).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Description:" })).toBe(description);
+    expect(description).toHaveValue("Train tickets");
+    expect(currency).toHaveValue("EUR");
+    expect(dialog.getByRole("spinbutton", { name: "Amount (EUR):" })).toHaveValue(20);
+    expect(dialog.queryByText("30.00 CAD")).not.toBeInTheDocument();
+    await dialog.findByText("25.00 USD");
+    expect(submit).toBeDisabled();
+
+    resolveMembers({ data: roommatesMembers });
+    expect(await dialog.findByRole("checkbox", { name: "charlie@example.com" })).toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "alice@example.com" })).toBeChecked();
+    expect(dialog.queryByRole("checkbox", { name: "bob@example.com" })).not.toBeInTheDocument();
+    expect(dialog.getByRole("combobox", { name: "Paid by:" })).toHaveDisplayValue("alice@example.com");
+    await user.click(submit);
+    expect(mockedApi.post).toHaveBeenCalledWith("/api/groups/2/expenses", expect.objectContaining({
+      description: "Train tickets", amount: "20", currency: "EUR", paidByUserId: 10, participantIds: [10, 12],
+    }));
   });
 
   it("pre-selects the active group in Add Expense modal and navigates home via bottom navigation on mobile", async () => {
