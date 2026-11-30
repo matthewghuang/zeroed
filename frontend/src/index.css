@@ -1,3 +1,220 @@
+:root {
+  --zeroed-surface: #342835;
+  --zeroed-surface-dark: #211824;
+  --zeroed-surface-header: #281e2b;
+  --zeroed-surface-active: #4a3a4d;
+  --zeroed-border: #716475;
+  --zeroed-text-muted: #d6cdd9;
+  --zeroed-focus: #e0b3ff;
+  --zeroed-positive: #75e0a3;
+  --zeroed-negative: #ff8a93;
+}
+
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* WCAG 2.2 AA visible focus indicator */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--zeroed-focus) !important;
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 0.75rem;
+  z-index: 1200;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #1a121d;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+.text-secondary-light {
+  color: var(--zeroed-text-muted) !important;
+}
+
+.balance-positive {
+  color: var(--zeroed-positive) !important;
+}
+
+.balance-negative {
+  color: var(--zeroed-negative) !important;
+}
+
+.touch-target-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Shared responsive application shell */
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+}
+
+.app-shell-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.main-header {
+  min-height: 60px;
+  background-color: var(--zeroed-surface-header);
+}
+
+.main-header-menu-btn {
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.375rem;
+}
+
+.main-header-logo {
+  height: 40px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+}
+
+.app-sidebar {
+  width: 220px;
+  background-color: var(--zeroed-surface-dark);
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+/* Navigation component (shared by desktop sidebar and mobile drawer) */
+.group-nav {
+  background-color: var(--zeroed-surface-dark);
+}
+
+.group-nav-header,
+.group-nav-footer {
+  background-color: var(--zeroed-surface);
+  min-height: 52px;
+}
+
+.group-nav-item {
+  min-height: 44px;
+  background-color: var(--zeroed-surface);
+  transition: background-color 0.15s ease;
+}
+
+.group-nav-item:hover,
+.group-nav-item.is-active {
+  background-color: var(--zeroed-surface-active);
+}
+
+/* Mobile collapsible navigation drawer */
+.nav-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  display: flex;
+  background: rgb(0 0 0 / 65%);
+}
+
+.nav-drawer-panel {
+  width: min(85vw, 300px);
+  max-width: 100%;
+  height: 100%;
+  background-color: var(--zeroed-surface-dark);
+  border-right: 1px solid var(--zeroed-border);
+  box-shadow: 0.5rem 0 2rem rgb(0 0 0 / 50%);
+}
+
+.nav-drawer-top {
+  min-height: 56px;
+  background-color: var(--zeroed-surface-header);
+}
+
+.nav-drawer-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.75rem;
+}
+
+/* Responsive content cards */
+.zeroed-card {
+  width: 100%;
+  max-width: 960px;
+  background-color: var(--zeroed-surface);
+}
+
+.zeroed-form-card {
+  width: 100%;
+  max-width: 34rem;
+  background-color: var(--zeroed-surface);
+}
+
+.zeroed-subcard {
+  background-color: var(--zeroed-surface-dark);
+  border: 1px solid var(--zeroed-border);
+  border-radius: 0.5rem;
+}
+
+.expense-list-item {
+  background-color: var(--zeroed-surface-dark);
+  border: 1px solid var(--zeroed-border);
+  border-radius: 0.5rem;
+}
+
+.expense-list-button {
+  min-height: 44px;
+  color: #ffffff;
+}
+
+.expense-list-button:hover {
+  background-color: rgb(255 255 255 / 6%);
+}
+
+.split-checkbox-row {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.25rem;
+  cursor: pointer;
+}
+
+.split-checkbox-row .form-check-input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+/* Expense creation modal */
 .expense-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -14,11 +231,11 @@
   width: min(100%, 42rem);
   max-height: 100%;
   overflow-y: auto;
-  border: 1px solid #716475;
+  border: 1px solid var(--zeroed-border);
   border-radius: 0.5rem;
   padding: 1.25rem;
   color: white;
-  background: #211824;
+  background: var(--zeroed-surface-dark);
   box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
 }
 
@@ -30,10 +247,54 @@
   margin-bottom: 1rem;
 }
 
+.expense-modal-close-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.75rem;
+}
+
 .expense-modal-dialog .group-container {
   margin-bottom: 0 !important;
   padding: 0 !important;
   overflow: visible !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+}
+
+/* Touch-friendly form controls on mobile */
+@media (max-width: 767.98px) {
+  .form-control,
+  .form-select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .app-shell {
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .app-shell-body {
+    overflow: hidden;
+  }
+
+  .app-sidebar {
+    width: 230px;
+    height: 100%;
+  }
+
+  .app-main {
+    padding: 1.5rem;
+    height: 100%;
+  }
+
+  .main-header-logo {
+    height: 48px;
+    max-width: none;
+  }
 }
 
 @media (max-width: 575.98px) {
