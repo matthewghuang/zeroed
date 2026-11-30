@@ -106,11 +106,6 @@ textarea:focus-visible,
   user-select: none;
 }
 
-.app-sidebar {
-  width: 220px;
-  background-color: var(--zeroed-surface-dark);
-}
-
 .app-main {
   display: flex;
   flex-direction: column;
@@ -119,28 +114,6 @@ textarea:focus-visible,
   width: 100%;
   min-width: 0;
   overflow-y: auto;
-}
-
-/* Desktop sidebar navigation */
-.group-nav {
-  background-color: var(--zeroed-surface-dark);
-}
-
-.group-nav-header,
-.group-nav-footer {
-  background-color: var(--zeroed-surface);
-  min-height: 52px;
-}
-
-.group-nav-item {
-  min-height: 44px;
-  background-color: var(--zeroed-surface);
-  transition: background-color 0.15s ease;
-}
-
-.group-nav-item:hover,
-.group-nav-item.is-active {
-  background-color: var(--zeroed-surface-active);
 }
 
 /* Mobile bottom navigation */
@@ -302,11 +275,6 @@ textarea:focus-visible,
 
   .app-shell-body {
     overflow: hidden;
-  }
-
-  .app-sidebar {
-    width: 230px;
-    height: 100%;
   }
 
   .app-main {

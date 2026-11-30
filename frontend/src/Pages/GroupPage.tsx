@@ -6,7 +6,6 @@ import ExpenseForm from "../components/ExpenseForm";
 import ExpenseList from '../components/ExpenseList';
 import ExpenseView from '../components/ExpenseView';
 import AppShell from '../components/AppShell';
-import GroupNavigation from '../components/GroupNavigation';
 import MobileBottomNav from '../components/MobileBottomNav';
 import AddExpenseModal from '../components/AddExpenseModal';
 import bgImage from '../assets/zeroedBG.png';
@@ -107,6 +106,11 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         }
     };
 
+    const handleGoHome = () => {
+        setCurrentView('groupView');
+        setSelectedExpense(null);
+    };
+
     const signOut = async () => {
         try {
             await api.get('/api/auth/csrf');
@@ -122,27 +126,12 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
             <AppShell
                 backgroundImage={bgImage}
                 inertBackground={isExpenseModalOpen}
-                sidebar={
-                    <GroupNavigation
-                        groups={groups}
-                        selectedGroupId={selectedGroup?.id ?? null}
-                        canCreateGroup={currentView === 'groupView'}
-                        onSelectGroupsOverview={() => setCurrentView('groupView')}
-                        onSelectGroup={() => {
-                            setCurrentView('groupView');
-                            setSelectedExpense(null);
-                        }}
-                        onCreateGroup={() => setCurrentView('createGroup')}
-                        onSignOut={signOut}
-                    />
-                }
+                onSelectGroupsOverview={handleGoHome}
+                onSignOut={signOut}
                 bottomNav={
                     <MobileBottomNav
                         isHomeActive={groupId === undefined && currentView === 'groupView'}
-                        onGoHome={() => {
-                            setCurrentView('groupView');
-                            setSelectedExpense(null);
-                        }}
+                        onGoHome={handleGoHome}
                         onAddExpense={() => {
                             modalReturnFocusRef.current = mobileAddExpenseButtonRef.current;
                             setIsQuickExpenseModalOpen(true);

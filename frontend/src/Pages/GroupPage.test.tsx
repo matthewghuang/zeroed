@@ -112,12 +112,30 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByRole("heading", { name: "Groups" })).toBeInTheDocument();
   });
 
-  it("preserves persistent sidebar navigation without bottom navigation on desktop", async () => {
+  it("renders groups only in main content without a sidebar or bottom navigation on desktop", async () => {
+    renderGroupRoute("/groups", 1280);
+
+    const main = screen.getByRole("main");
+    expect(await within(main).findByRole("heading", { name: "Groups" })).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: /Road Trip/ })).toBeInTheDocument();
+    expect(within(main).getByRole("link", { name: /Roommates/ })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+  });
+
+  it("allows signing out from the header when viewing a group on desktop", async () => {
+    const user = userEvent.setup();
+    mockedApi.post.mockResolvedValue({ data: {} });
     renderGroupRoute("/groups/1", 1280);
 
-    const nav = await screen.findByRole("navigation", { name: "Groups navigation" });
-    expect(within(nav).getByRole("link", { name: "Road Trip" })).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Roommates" })).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Road Trip" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+
+    const banner = screen.getByRole("banner");
+    await user.click(within(banner).getByRole("button", { name: "Logout" }));
+
+    expect(mockedApi.get).toHaveBeenCalledWith("/api/auth/csrf");
+    expect(mockedApi.post).toHaveBeenCalledWith("/api/auth/logout");
   });
 });

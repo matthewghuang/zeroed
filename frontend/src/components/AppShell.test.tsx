@@ -3,31 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import AppShell from "./AppShell";
-import GroupNavigation from "./GroupNavigation";
 import MobileBottomNav from "./MobileBottomNav";
 import { mockViewportWidth } from "../test/setup";
 
-const sampleGroups = [
-  { id: 1, name: "Road Trip" },
-  { id: 2, name: "Roommates" },
-];
-
-function renderShell(viewportWidth: number, onGoHome = vi.fn(), onAddExpense = vi.fn()) {
+function renderShell(viewportWidth: number, onGoHome = vi.fn(), onAddExpense = vi.fn(), onSignOut = vi.fn()) {
   const viewport = mockViewportWidth(viewportWidth);
   const result = render(
     <MemoryRouter initialEntries={["/groups/1"]}>
       <AppShell
-        sidebar={
-          <GroupNavigation
-            groups={sampleGroups}
-            selectedGroupId={1}
-            canCreateGroup={true}
-            onSelectGroupsOverview={vi.fn()}
-            onSelectGroup={vi.fn()}
-            onCreateGroup={vi.fn()}
-            onSignOut={vi.fn()}
-          />
-        }
+        onSelectGroupsOverview={onGoHome}
+        onSignOut={onSignOut}
         bottomNav={
           <MobileBottomNav
             isHomeActive={false}
@@ -40,15 +25,16 @@ function renderShell(viewportWidth: number, onGoHome = vi.fn(), onAddExpense = v
       </AppShell>
     </MemoryRouter>,
   );
-  return { ...result, viewport, onGoHome, onAddExpense };
+  return { ...result, viewport, onGoHome, onAddExpense, onSignOut };
 }
 
 describe("AppShell responsive navigation", () => {
-  it.each([320, 375])("replaces the sidebar with bottom navigation at %ipx", async (width) => {
+  it.each([320, 375])("shows bottom navigation without a sidebar at %ipx", async (width) => {
     const user = userEvent.setup();
     const { onGoHome, onAddExpense } = renderShell(width);
 
     expect(screen.getByRole("heading", { name: "Group Details" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
 
@@ -67,25 +53,27 @@ describe("AppShell responsive navigation", () => {
     expect(onAddExpense).toHaveBeenCalledTimes(1);
   });
 
-  it("switches from mobile bottom navigation to the persistent desktop sidebar on resize", () => {
+  it("hides mobile bottom navigation without rendering a sidebar on resize to desktop", () => {
     const { viewport } = renderShell(375);
 
     expect(screen.getByRole("navigation", { name: "Mobile navigation" })).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
 
     act(() => {
       viewport.resizeTo(768);
     });
 
-    expect(screen.getByRole("navigation", { name: "Groups navigation" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
   });
 
-  it.each([768, 1280])("shows the persistent sidebar without bottom navigation at %ipx", (width) => {
+  it.each([768, 1280])("renders main content without a sidebar or bottom navigation at %ipx", (width) => {
     renderShell(width);
 
-    const nav = screen.getByRole("navigation", { name: "Groups navigation" });
-    expect(within(nav).getByRole("link", { name: "Road Trip" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Group Details" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
   });
