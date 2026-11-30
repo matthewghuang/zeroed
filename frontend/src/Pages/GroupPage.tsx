@@ -184,7 +184,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                     </button>
                                 </div>
                                 {groups?.length === 0 ? (
-                                    <p className="text-secondary-light mb-0">No groups yet. Create a group to get started.</p>
+                                    <p className="mb-0">No groups yet. Create a group to get started.</p>
                                 ) : (
                                     <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
                                         {groups?.map((group) => (

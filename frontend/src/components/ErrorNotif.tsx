@@ -13,7 +13,7 @@ function ErrorNotif({ message, type = 'error' }: LoginNotifProps) {
             style={{ backgroundColor: '#463647' }}
         >
             <h3 className="h5 text-center mb-0">{isSuccess ? 'Success' : 'Error'}</h3>
-            <p className={`text-center ${isSuccess ? 'balance-positive' : 'balance-negative'} mt-2 mb-0 text-break`}>
+            <p className={`text-center ${isSuccess ? 'text-success' : 'text-danger'} mt-2 mb-0 text-break`}>
                 {message || (isSuccess ? "Success!" : "An error occurred during authentication.")}
             </p>
         </div>

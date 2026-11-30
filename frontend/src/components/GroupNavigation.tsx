@@ -41,7 +41,7 @@ function GroupNavigation({
 
       <div className="group-nav-list flex-grow-1 overflow-y-auto p-3 border-bottom border-black">
         {groups?.length === 0 ? (
-          <p className="text-center text-secondary-light mb-3">No groups yet</p>
+          <p className="text-center text-white-50 mb-3">No groups yet</p>
         ) : (
           <ul className="list-unstyled d-flex flex-column gap-2 mb-3">
             {groups?.map((group) => {

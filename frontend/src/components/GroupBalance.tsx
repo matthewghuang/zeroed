@@ -39,9 +39,9 @@ interface GroupBalanceProps {
 }
 
 function getNetClass(net: string) {
-    if (net.startsWith('-')) return 'balance-negative';
-    if (net === '0.00' || /^0(?:\.0+)?$/.test(net)) return 'text-secondary-light';
-    return 'balance-positive';
+    if (net.startsWith('-')) return 'text-danger';
+    if (net === '0.00' || /^0(?:\.0+)?$/.test(net)) return 'text-white-50';
+    return 'text-success';
 }
 
 function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) {
@@ -72,9 +72,9 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
             {error ? (
                 <p className="alert alert-danger">Failed to load group balances.</p>
             ) : balance === null ? (
-                <p className="text-secondary-light" role="status">Loading balances…</p>
+                <p className="text-white-50" role="status">Loading balances…</p>
             ) : balance.currencies.length === 0 ? (
-                <p className="text-secondary-light">No expenses recorded yet.</p>
+                <p className="text-white-50">No expenses recorded yet.</p>
             ) : (
                 <div className="d-flex flex-column gap-3">
                     {balance.currencies.filter((section) => section.currency === baseCurrency).map((currency) => (
@@ -117,15 +117,15 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                             <div className="fw-semibold text-break mb-2">{profile?.email ?? `Member ${member.userId}`}</div>
                                             <dl className="row g-2 mb-0 small">
                                                 <div className="col-4">
-                                                    <dt className="text-secondary-light fw-normal">Paid</dt>
+                                                    <dt className="text-white-50 fw-normal">Paid</dt>
                                                     <dd className="mb-0">{member.paid}</dd>
                                                 </div>
                                                 <div className="col-4">
-                                                    <dt className="text-secondary-light fw-normal">Owed</dt>
+                                                    <dt className="text-white-50 fw-normal">Owed</dt>
                                                     <dd className="mb-0">{member.owed}</dd>
                                                 </div>
                                                 <div className="col-4 text-end">
-                                                    <dt className="text-secondary-light fw-normal">Net</dt>
+                                                    <dt className="text-white-50 fw-normal">Net</dt>
                                                     <dd className={`mb-0 fw-semibold ${netClass}`}>{member.net}</dd>
                                                 </div>
                                             </dl>
@@ -136,7 +136,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
 
                             <h5 className="h6 mb-2">Suggested transfers</h5>
                             {currency.transfers.length === 0 ? (
-                                <p className="text-secondary-light mb-0">Everyone is settled.</p>
+                                <p className="text-white-50 mb-0">Everyone is settled.</p>
                             ) : (
                                 <ul aria-label="Suggested transfers" className="list-unstyled d-flex flex-column gap-2 mb-0">
                                     {currency.transfers.map((transfer, index) => (

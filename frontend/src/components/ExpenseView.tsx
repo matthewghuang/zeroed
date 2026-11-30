@@ -65,16 +65,16 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
             </div>
 
             {errorMessage && <ErrorNotif message={errorMessage} />}
-            {!expense && selectedExpense && !errorMessage && <p className="text-secondary-light" role="status">Loading expense…</p>}
+            {!expense && selectedExpense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
             {expense ? (
                 <div className="zeroed-subcard text-white p-3 p-md-4">
                     <h3 className="mb-2 text-break">{expense.description}</h3>
-                    <p className="fs-4 fw-bold balance-positive mb-1">{expense.amount} {expense.currency}</p>
+                    <p className="fs-4 fw-bold text-success mb-1">{expense.amount} {expense.currency}</p>
                     <p className="fs-5 fw-semibold mb-2">{expense.convertedAmount} {expense.baseCurrency}</p>
                     {expense.currency !== expense.baseCurrency && (
-                        <p className="text-secondary-light mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
+                        <p className="text-white-50 mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
                     )}
-                    <p className="text-secondary-light text-break mb-4">
+                    <p className="text-white-50 text-break mb-4">
                         Paid by: <span>{expense.paidBy.email}</span> on {expense.date}
                     </p>
                     <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
@@ -88,7 +88,7 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
                     </ul>
                 </div>
             ) : !selectedExpense ? (
-                <div className="text-center p-4 text-secondary-light">No expense selected</div>
+                <div className="text-center p-4 text-white-50">No expense selected</div>
             ) : null}
         </div>
     );

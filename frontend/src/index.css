@@ -4,10 +4,7 @@
   --zeroed-surface-header: #281e2b;
   --zeroed-surface-active: #4a3a4d;
   --zeroed-border: #716475;
-  --zeroed-text-muted: #d6cdd9;
   --zeroed-focus: #e0b3ff;
-  --zeroed-positive: #75e0a3;
-  --zeroed-negative: #ff8a93;
 }
 
 html,
@@ -43,18 +40,6 @@ textarea:focus-visible,
 
 .skip-link:focus {
   top: 0.5rem;
-}
-
-.text-secondary-light {
-  color: var(--zeroed-text-muted) !important;
-}
-
-.balance-positive {
-  color: var(--zeroed-positive) !important;
-}
-
-.balance-negative {
-  color: var(--zeroed-negative) !important;
 }
 
 .touch-target-btn {

@@ -114,7 +114,7 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
             {currencies.map((code) => <option key={code} value={code}>{code}</option>)}
             {!currencies.includes(currency) && <option value={currency}>{currency}</option>}
           </select>
-          {quoteLoading && <p className="mt-2 text-secondary-light" role="status">Getting exchange rate…</p>}
+          {quoteLoading && <p className="mt-2" role="status">Getting exchange rate…</p>}
           {quoteError && (
             <div className="mt-2">
               <LoginNotif message={quoteError} />
@@ -124,7 +124,7 @@ function ExpenseForm({ groupId, baseCurrency, members, expense, onExpenseCreated
           {quote && (
             <div className="mt-2" aria-live="polite">
               <p className="mb-1">Converted total: <strong>{quote.convertedAmount} {quote.baseCurrency}</strong></p>
-              {currency !== quote.baseCurrency && <small className="text-secondary-light">Rate: {quote.exchangeRate} ({currency} to {quote.baseCurrency}), effective {quote.rateDate}</small>}
+              {currency !== quote.baseCurrency && <small>Rate: {quote.exchangeRate} ({currency} to {quote.baseCurrency}), effective {quote.rateDate}</small>}
             </div>
           )}
           <label htmlFor="date" className="form-label mt-2">Expense date:</label>

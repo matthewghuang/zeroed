@@ -40,7 +40,7 @@ function ExpenseList({ groupId, groupName, onSelectExpense }: ExpenseListProps) 
 
             {/* Expense List of the group */}
             {expenses.length === 0 ? (
-                <div className="text-center text-secondary-light p-4">No expenses recorded yet</div>
+                <div className="text-center text-white-50 p-4">No expenses recorded yet</div>
             ) : (
                 <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
                     {expenses.map((expense) => (
@@ -52,15 +52,15 @@ function ExpenseList({ groupId, groupName, onSelectExpense }: ExpenseListProps) 
                             >
                                 <div className="min-w-0">
                                     <h5 className="mb-1 text-break">{expense.description}</h5>
-                                    <small className="text-secondary-light text-break d-block">
+                                    <small className="text-white-50 text-break d-block">
                                         Paid by: {expense.paidBy.email} {expense.date ? `on ${expense.date}` : ''}
                                     </small>
                                 </div>
                                 <div className="text-sm-end flex-shrink-0">
                                     <span className="fs-5 fw-bold d-block">{expense.amount} {expense.currency}</span>
-                                    <div className="small text-secondary-light">{expense.convertedAmount} {expense.baseCurrency}</div>
+                                    <div className="small text-white-50">{expense.convertedAmount} {expense.baseCurrency}</div>
                                     {expense.currency !== expense.baseCurrency && (
-                                        <small className="text-secondary-light d-block">Rate {expense.exchangeRate}, effective {expense.rateDate}</small>
+                                        <small className="text-white-50 d-block">Rate {expense.exchangeRate}, effective {expense.rateDate}</small>
                                     )}
                                 </div>
                             </button>
