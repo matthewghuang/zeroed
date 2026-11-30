@@ -11,28 +11,33 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 
+import jakarta.validation.Valid;
+
+import com.zeroed.app.dto.ClassifyExpenseRequest;
+import com.zeroed.app.dto.ClassifyExpenseResponse;
+import com.zeroed.app.dto.ConversionQuote;
+import com.zeroed.app.dto.ConversionQuoteRequest;
 import com.zeroed.app.dto.CreateExpenseRequest;
 import com.zeroed.app.dto.CreatePaymentRequest;
 import com.zeroed.app.dto.ExpenseResponse;
-import com.zeroed.app.dto.UpdateExpenseRequest;
-import com.zeroed.app.dto.ConversionQuote;
-import com.zeroed.app.dto.ConversionQuoteRequest;
-import com.zeroed.app.exceptions.ExpenseRequestException;
 import com.zeroed.app.dto.GroupBalanceResponse;
 import com.zeroed.app.dto.GroupTransactionResponse;
 import com.zeroed.app.dto.PaymentResponse;
+import com.zeroed.app.dto.UpdateExpenseRequest;
+import com.zeroed.app.exceptions.ExpenseRequestException;
 import com.zeroed.app.models.User;
 import com.zeroed.app.repositories.UserRepository;
 import com.zeroed.app.services.BalanceService;
+import com.zeroed.app.services.ExpenseCategoryService;
 import com.zeroed.app.services.ExpenseService;
 import com.zeroed.app.services.PaymentService;
 
@@ -45,11 +50,25 @@ public class ExpenseController {
     private final PaymentService payments;
     private final BalanceService balances;
     private final UserRepository users;
-    public ExpenseController(ExpenseService expenses, PaymentService payments, BalanceService balances, UserRepository users) {
+    private final ExpenseCategoryService categories;
+
+    public ExpenseController(ExpenseService expenses, PaymentService payments, BalanceService balances,
+                             UserRepository users, ExpenseCategoryService categories) {
         this.expenses = expenses;
         this.payments = payments;
         this.balances = balances;
         this.users = users;
+        this.categories = categories;
+    }
+
+    @PostMapping("/expenses/classify")
+    public ResponseEntity<ClassifyExpenseResponse> classifyExpense(@Valid @RequestBody ClassifyExpenseRequest request,
+                                                                    Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof AnonymousAuthenticationToken) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(new ClassifyExpenseResponse(categories.classify(request.title(), authentication.getName())));
     }
 
     @PostMapping("/groups/{groupId}/expenses")

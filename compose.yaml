@@ -29,6 +29,8 @@ services:
       DB_URL: postgresql://db:5432/zeroed
       DB_USERNAME: zeroed
       DB_PASSWORD: devpassword
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CATEGORY_GLOBAL_REQUESTS_PER_MINUTE: ${CATEGORY_GLOBAL_REQUESTS_PER_MINUTE:-30}
     depends_on:
       db:
         condition: service_healthy

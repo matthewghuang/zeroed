@@ -77,6 +77,16 @@ docker compose up
 
 The frontend dev server is hosted at `http://localhost:5173` and all API requests are proxied to the Spring Boot backend. The Docker containers mount the local filesystem rather than copying so any changes made locally will automatically update.
 
+### Optional Groq API key
+
+Expense category suggestions use Groq when an API key is configured. Create a key in the [Groq Console](https://console.groq.com/keys), then add it to a `.env` file in the repository root:
+
+```dotenv
+GROQ_API_KEY=gsk_your_api_key_here
+```
+
+Docker Compose reads this file and passes the key to the backend. The root `.env` file is gitignored; never commit your API key. Restart the app with `docker compose up --build` after adding or changing the key. Without a key, category suggestions return `Other`.
+
 ## Production Build
 
 Zeroed is deployed to Render using a multi-stage Docker build.
