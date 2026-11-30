@@ -35,6 +35,7 @@ const latestExpense: Expense = {
   id: 21, groupId: 1, description: "Train tickets", date: "2026-11-29",
   amount: "60.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "60.00",
   exchangeRate: "1.00", rateDate: "2026-11-29", paidBy: roadTripMembers[1],
+  createdBy: roadTripMembers[1],
   splits: [{ userId: 10, amount: "30.00" }, { userId: 11, amount: "30.00" }],
 };
 const roadTripExpenses = [
@@ -242,7 +243,7 @@ describe("GroupPage responsive layout", () => {
     await user.click(within(latest).getByRole("link", { name: /Train tickets/ }));
     expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Edit Expense" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
     expect(screen.getByRole("heading", { name: "Edit Expense" })).toBeVisible();
 
     await act(() => router.navigate(-1));
@@ -264,6 +265,18 @@ describe("GroupPage responsive layout", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(router.state.location.pathname).toBe("/groups/1");
     expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+  });
+
+  it("hides Edit Expense from the payer when another member created the expense", async () => {
+    const get = mockedApi.get.getMockImplementation()!;
+    const expense = { ...latestExpense, createdBy: roadTripMembers[0] };
+    mockedApi.get.mockImplementation(async (url) =>
+      url === "/api/expenses/21" ? { data: expense } : get(url),
+    );
+    renderGroupRoute("/groups/1/expenses/21", 1280);
+
+    expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit Expense" })).not.toBeInTheDocument();
   });
 
   it("does not show an expense under a different group", async () => {

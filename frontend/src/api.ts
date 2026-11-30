@@ -12,6 +12,7 @@ export interface Expense {
   rateDate: string;
   date: string;
   paidBy: { id: number; email: string };
+  createdBy: { id: number; email: string };
   splits: { userId: number; amount: string }[];
 }
 

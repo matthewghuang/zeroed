@@ -19,11 +19,18 @@ interface ExpenseViewProps {
 function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackToList }: ExpenseViewProps) {
     const { id: groupId, name, baseCurrency } = selectedGroup;
     const [expense, setExpense] = useState<Expense | null>(null);
+    const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
     const [isEditing, setIsEditing] = useState(false);
 
     useEffect(() => {
         const controller = new AbortController();
+        api.get<string>('/api/auth/me', { signal: controller.signal, responseType: 'text' })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setCurrentUserEmail(data);
+            }, () => {
+                // Keep the expense read-only when identity is unavailable.
+            });
         api.get<Expense>(`/api/expenses/${encodeURIComponent(expenseId)}`, { signal: controller.signal })
             .then(({ data }) => {
                 if (controller.signal.aborted) return;
@@ -38,7 +45,9 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackTo
         return () => controller.abort();
     }, [expenseId, groupId]);
 
-    if (isEditing && expense) {
+    const canEdit = expense !== null && expense.createdBy.email === currentUserEmail;
+
+    if (isEditing && canEdit) {
         return (
             <ExpenseForm
                 groupId={groupId}
@@ -59,14 +68,15 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackTo
             <h1 className="h2 text-center text-break mb-3 mb-md-4">{name}</h1>
 
             <div className="d-flex flex-column flex-sm-row gap-2 mb-3">
-                <button
-                    type="button"
-                    className="btn btn-outline-light touch-target-btn flex-sm-fill"
-                    onClick={() => setIsEditing(true)}
-                    disabled={!expense}
-                >
-                    Edit Expense
-                </button>
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="btn btn-outline-light touch-target-btn flex-sm-fill"
+                        onClick={() => setIsEditing(true)}
+                    >
+                        Edit Expense
+                    </button>
+                )}
                 <button
                     type="button"
                     className="btn btn-outline-light touch-target-btn flex-sm-fill"
