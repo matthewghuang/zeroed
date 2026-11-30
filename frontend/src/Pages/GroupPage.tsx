@@ -180,7 +180,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                                             <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
                                                         </div>
                                                         <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-4 pt-3">
-                                                            <span>View expenses &amp; balances</span>
+                                                            <span>View expenses</span>
                                                             <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
                                                         </div>
                                                     </Link>

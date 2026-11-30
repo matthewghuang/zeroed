@@ -24,7 +24,7 @@ function ExpenseList({ groupId, refreshKey, onSelectExpense }: ExpenseListProps)
     }, [groupId, refreshKey]);
 
     return (
-        <section aria-labelledby="group-expenses-heading">
+        <section aria-labelledby="group-expenses-heading" className="zeroed-card card border border-secondary text-white shadow-lg p-3 p-md-4">
             <h2 id="group-expenses-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Expenses</h2>
             {expenses === null ? (
                 <p className="text-white-50" role="status">Loading expenses…</p>

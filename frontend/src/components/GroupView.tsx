@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import api, { type Expense } from "../api";
-import GroupBalance from './GroupBalance';
 import ErrorNotif from './ErrorNotif';
 import ExpenseList from './ExpenseList';
 
@@ -9,7 +8,7 @@ interface Member {
     email: string;
 }
 interface GroupViewProps {
-    selectedGroup: { id: number; name: string; baseCurrency: string };
+    selectedGroup: { id: number; name: string };
     members: Member[] | null;
     membersError?: string;
     onOpenExpenseForm: () => void;
@@ -44,8 +43,8 @@ function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, on
     };
 
     return (
-        <section aria-labelledby="group-detail-heading" className="zeroed-card card border border-secondary text-white flex-shrink-0 mb-3 shadow-lg p-3 p-md-4">
-            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <section aria-labelledby="group-detail-heading" className="group-detail text-white">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
                 <h1 id="group-detail-heading" className="h2 text-break mb-0">{selectedGroup.name}</h1>
                 <button
                     ref={onAddExpenseButtonMount}
@@ -97,8 +96,6 @@ function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, on
                     </form>
                 </aside>
             </div>
-
-            <GroupBalance groupId={selectedGroup.id} baseCurrency={selectedGroup.baseCurrency} refreshKey={expenseRefreshKey} />
         </section>
     );
 }

@@ -62,10 +62,10 @@ describe("GroupBalance and GroupView mobile layout", () => {
     expect(within(transfers).getByText("30.00")).toBeInTheDocument();
   });
 
-  it("provides an accessible label for adding a member in GroupView", async () => {
+  it("shows the member form without mounting balances in GroupView", async () => {
     render(
       <GroupView
-        selectedGroup={{ id: 1, name: "Road Trip", baseCurrency: "CAD" }}
+        selectedGroup={{ id: 1, name: "Road Trip" }}
         members={balanceResponse.members}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
@@ -78,6 +78,8 @@ describe("GroupBalance and GroupView mobile layout", () => {
     const members = screen.getByRole("complementary", { name: "Members" });
     expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
-    expect(await screen.findByRole("list", { name: "Member balances" })).toBeInTheDocument();
+    expect(await screen.findByText("No expenses recorded yet.")).toBeVisible();
+    expect(screen.queryByText(/^Balances \(/)).not.toBeInTheDocument();
+    expect(mockedApi.get.mock.calls.map(([url]) => url)).not.toContain("/api/groups/1/balances");
   });
 });

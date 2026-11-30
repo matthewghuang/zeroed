@@ -257,10 +257,15 @@ textarea:focus-visible,
   border-radius: 0.5rem;
 }
 
-/* Groups home grid */
-.groups-overview {
+/* Groups overview and detail layout */
+.groups-overview,
+.group-detail {
   width: 100%;
   max-width: 960px;
+}
+
+.group-detail-grid {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .groups-grid {

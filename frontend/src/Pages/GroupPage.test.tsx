@@ -70,9 +70,6 @@ describe("GroupPage responsive layout", () => {
       if (url === "/api/groups/2/members") return { data: roommatesMembers };
       if (url === "/api/groups/1/expenses") return { data: roadTripExpenses };
       if (url === "/api/expenses/21") return { data: latestExpense };
-      if (url.endsWith("/balances")) {
-        return { data: { groupId: 1, members: roadTripMembers, currencies: [], generatedAt: "2026-11-29T00:00:00Z" } };
-      }
       return { data: [] };
     });
   });
@@ -197,6 +194,7 @@ describe("GroupPage responsive layout", () => {
     const roadTripLink = within(cards[0]).getByRole("link", { name: /Road Trip/ });
     expect(roadTripLink).toHaveAttribute("href", "/groups/1");
     expect(within(roadTripLink).getByRole("heading", { level: 2, name: "Road Trip" })).toBeInTheDocument();
+    expect(within(roadTripLink).getByText("View expenses")).toBeVisible();
     expect(within(roadTripLink).getByText("CAD")).toBeInTheDocument();
 
     const roommatesLink = within(cards[1]).getByRole("link", { name: /Roommates/ });
