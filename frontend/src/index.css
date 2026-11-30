@@ -178,7 +178,7 @@ textarea:focus-visible,
 /* Groups home grid */
 .groups-overview {
   width: 100%;
-  max-width: 1040px;
+  max-width: 960px;
 }
 
 .groups-grid {

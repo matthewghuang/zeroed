@@ -119,7 +119,8 @@ describe("GroupPage responsive layout", () => {
     const main = screen.getByRole("main");
     expect(await within(main).findByRole("heading", { level: 1, name: "Groups" })).toBeInTheDocument();
 
-    const cards = within(main).getAllByRole("article");
+    const groupsList = within(main).getByRole("list", { name: "Groups" });
+    const cards = within(groupsList).getAllByRole("article");
     expect(cards).toHaveLength(2);
 
     const roadTripLink = within(cards[0]).getByRole("link", { name: /Road Trip/ });
@@ -131,6 +132,9 @@ describe("GroupPage responsive layout", () => {
     expect(roommatesLink).toHaveAttribute("href", "/groups/2");
     expect(within(roommatesLink).getByRole("heading", { level: 2, name: "Roommates" })).toBeInTheDocument();
     expect(within(roommatesLink).getByText("USD")).toBeInTheDocument();
+
+    const createGroupButton = within(main).getByRole("button", { name: "Create Group" });
+    expect(groupsList.compareDocumentPosition(createGroupButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
@@ -146,10 +150,14 @@ describe("GroupPage responsive layout", () => {
     renderGroupRoute("/groups", 1280, []);
 
     const main = screen.getByRole("main");
-    expect(await within(main).findByText("No groups yet. Create a group to get started.")).toBeInTheDocument();
+    const emptyMessage = await within(main).findByText("No groups yet. Create a group to get started.");
+    expect(emptyMessage).toBeInTheDocument();
     expect(within(main).queryAllByRole("article")).toHaveLength(0);
 
-    await user.click(within(main).getByRole("button", { name: "Create Group" }));
+    const createGroupButton = within(main).getByRole("button", { name: "Create Group" });
+    expect(emptyMessage.compareDocumentPosition(createGroupButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(createGroupButton);
     expect(within(main).getByRole("heading", { level: 1, name: "Create Group" })).toBeInTheDocument();
   });
 

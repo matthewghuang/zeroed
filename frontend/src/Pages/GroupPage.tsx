@@ -150,18 +150,9 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     <>
                         {currentView === 'groupView' && groupId === undefined && (
                             <section className="groups-overview text-white">
-                                <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3 mb-4">
-                                    <h1 className="h2 mb-0">Groups</h1>
-                                    <button
-                                        type="button"
-                                        onClick={() => setCurrentView('createGroup')}
-                                        className="btn btn-outline-light touch-target-btn"
-                                    >
-                                        Create Group
-                                    </button>
-                                </div>
+                                <h1 className="h2 mb-4">Groups</h1>
                                 {groups?.length === 0 ? (
-                                    <div className="zeroed-card card border border-secondary text-white shadow-lg p-4 text-center mx-auto">
+                                    <div className="zeroed-card card border border-secondary text-white shadow-lg p-4 text-center">
                                         <p className="mb-0">No groups yet. Create a group to get started.</p>
                                     </div>
                                 ) : (
@@ -187,6 +178,15 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                         ))}
                                     </ul>
                                 )}
+                                <div className="d-flex justify-content-start mt-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCurrentView('createGroup')}
+                                        className="btn btn-outline-light touch-target-btn"
+                                    >
+                                        Create Group
+                                    </button>
+                                </div>
                             </section>
                         )}
                         {currentView === 'groupView' && selectedGroup && (
