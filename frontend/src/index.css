@@ -351,6 +351,10 @@ textarea:focus-visible,
   background-color: rgb(255 255 255 / 6%);
 }
 
+.expense-amount-fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
 .split-checkbox-row {
   min-height: 44px;
   display: flex;

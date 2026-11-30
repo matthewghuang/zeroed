@@ -176,10 +176,7 @@ function AddExpenseModal({
           </>
         ) : (
           <>
-            <div className="mb-3">
-              <label htmlFor="expense-modal-group" className="form-label">
-                Group
-              </label>
+            <div className="form-floating mb-2">
               <select
                 id="expense-modal-group"
                 className="form-select"
@@ -192,6 +189,7 @@ function AddExpenseModal({
                   </option>
                 ))}
               </select>
+              <label htmlFor="expense-modal-group" className="text-body-secondary">Group</label>
             </div>
 
             <ExpenseForm
