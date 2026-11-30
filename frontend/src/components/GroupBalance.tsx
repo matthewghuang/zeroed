@@ -24,15 +24,15 @@ function SettlementList({ transfers, label, currencyCode, currentUserEmail, acti
             {transfers.map((transfer) => (
                 <li
                     key={`${transfer.from.id}-${transfer.to.id}`}
-                    className="zeroed-subcard d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 text-white"
+                    className="zeroed-subcard d-flex align-items-center justify-content-between gap-3 px-3 py-2 text-white"
                 >
-                    <span className="text-break">
-                        {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'owe' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
-                    </span>
-                    <div className="d-flex align-items-center gap-2">
+                    <div className="settlement-summary d-flex flex-column gap-1 text-break">
+                        <span>
+                            {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'owe' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
+                        </span>
                         <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>
-                        {action?.(transfer)}
                     </div>
+                    {action?.(transfer)}
                 </li>
             ))}
         </ul>
@@ -66,7 +66,7 @@ export function SuggestedSettlements({ balance, currentUserEmail, members, onPay
                         label="Suggested settlements"
                         currentUserEmail={currentUserEmail}
                         action={(transfer) => currentUserId === transfer.from.id && members?.some((member) => member.id === transfer.to.id) && (
-                            <button type="button" className="btn btn-outline-light btn-sm touch-target-btn"
+                            <button type="button" className="btn btn-light btn-lg touch-target-btn flex-shrink-0 px-4 fw-semibold"
                                 aria-label={`Pay ${transfer.to.email}`}
                                 onClick={(event) => onPay(transfer.to.id, event.currentTarget)}>
                                 Pay
