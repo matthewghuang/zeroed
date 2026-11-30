@@ -20,6 +20,7 @@ function App() {
   return (
     <BrowserRouter>
         <Routes>
+            <Route path="/" element={<Navigate to="/groups" replace />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/groups/:groupId/*" element={<GroupRoute />} />
             <Route path="/groups" element={<GroupRoute />} />
