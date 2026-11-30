@@ -407,6 +407,7 @@ textarea:focus-visible,
 }
 
 .expense-modal-dialog .group-container {
+  max-width: none;
   margin-bottom: 0 !important;
   padding: 0 !important;
   overflow: visible !important;
