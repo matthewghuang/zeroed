@@ -31,6 +31,7 @@ class GroqExpenseCategoryIntegrationTest {
 
         List<Example> examples = List.of(
                 new Example("Superstore", "Groceries"),
+                new Example("TV from Superstore", "Shopping"),
                 new Example("Costco groceries", "Groceries"),
                 new Example("Uber to airport", "Transportation"),
                 new Example("Netflix", "Entertainment"),
