@@ -112,11 +112,19 @@ describe("AppShell and GroupNavigation", () => {
     expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
   });
 
-  it("shows the persistent sidebar by default at 1280px", () => {
-    renderShell(1280);
+  it.each([320, 375])("uses collapsible drawer layout at %ipx", (width) => {
+    renderShell(width);
+
+    expect(screen.getByRole("button", { name: "Open navigation menu" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
+  });
+
+  it.each([768, 1280])("shows the persistent sidebar by default at %ipx", (width) => {
+    renderShell(width);
 
     const nav = screen.getByRole("navigation", { name: "Groups navigation" });
     expect(within(nav).getByRole("link", { name: "Road Trip" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
   });
 });
