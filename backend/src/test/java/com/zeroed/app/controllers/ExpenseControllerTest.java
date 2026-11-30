@@ -55,7 +55,8 @@ import tools.jackson.databind.node.ObjectNode;
     "spring.datasource.username=sa", "spring.datasource.password=",
     "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
-    "spring.session.jdbc.initialize-schema=always"
+    "spring.session.jdbc.initialize-schema=always",
+    "zeroed.expense-categorization.groq.api-key="
 })
 class ExpenseControllerTest {
     private static final FrankfurterStub RATES = new FrankfurterStub();
@@ -407,6 +408,19 @@ class ExpenseControllerTest {
         JsonNode result = json.readTree(response.body());
         assertTrue(result.isArray(), response.body());
         return result;
+    }
+
+    @Test
+    void classificationEndpointRequiresLoginAndReturnsFallbackCategoryWithoutGroqKey() throws Exception {
+        var response = post(client, "/api/expenses/classify", "{\"title\":\"Costco groceries\"}");
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("Other", json.readTree(response.body()).get("category").asString());
+        var shortTitle = post(client, "/api/expenses/classify", "{\"title\":\"ab\"}");
+        assertEquals(200, shortTitle.statusCode(), shortTitle.body());
+        assertEquals("Other", json.readTree(shortTitle.body()).get("category").asString());
+
+        var unauthorized = post(newClient(), "/api/expenses/classify", "{\"title\":\"Costco groceries\"}");
+        assertEquals(401, unauthorized.statusCode(), unauthorized.body());
     }
 
     @ParameterizedTest
