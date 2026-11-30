@@ -21,13 +21,13 @@ describe("Header CSS wordmark", () => {
     expect(within(banner).queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
-  it("invokes overview and sign-out callbacks from MainHeader actions", async () => {
+  it("renders an icon and text label for every top navigation control and invokes callbacks", async () => {
     const user = userEvent.setup();
     const onSelectGroupsOverview = vi.fn();
     const onSignOut = vi.fn();
 
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/groups"]}>
         <MainHeader
           onSelectGroupsOverview={onSelectGroupsOverview}
           onSignOut={onSignOut}
@@ -36,8 +36,30 @@ describe("Header CSS wordmark", () => {
     );
 
     const banner = screen.getByRole("banner");
+    const primaryNav = within(banner).getByRole("navigation", { name: "Primary navigation" });
+    const groupsLinks = within(banner).getAllByRole("link", { name: "Groups" });
+    expect(groupsLinks).toHaveLength(1);
+    expect(groupsLinks[0]).toHaveAttribute("href", "/groups");
+    expect(groupsLinks[0]).toHaveAttribute("aria-current", "page");
+
+    const navControls = [
+      within(primaryNav).getByRole("link", { name: "Groups" }),
+      within(primaryNav).getByRole("button", { name: "Expenses" }),
+      within(primaryNav).getByRole("button", { name: "Balance" }),
+      within(banner).getByRole("button", { name: "Notifs" }),
+      within(banner).getByRole("button", { name: "Profile" }),
+      within(banner).getByRole("button", { name: "Logout" }),
+    ];
+
+    for (const control of navControls) {
+      const icon = control.querySelector("svg");
+      expect(icon).not.toBeNull();
+      expect(icon).toHaveAttribute("aria-hidden", "true");
+    }
+
     await user.click(within(banner).getByRole("link", { name: "ZEROED" }));
-    expect(onSelectGroupsOverview).toHaveBeenCalledTimes(1);
+    await user.click(groupsLinks[0]);
+    expect(onSelectGroupsOverview).toHaveBeenCalledTimes(2);
 
     await user.click(within(banner).getByRole("button", { name: "Logout" }));
     expect(onSignOut).toHaveBeenCalledTimes(1);
