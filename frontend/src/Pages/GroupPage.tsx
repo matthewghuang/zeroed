@@ -48,6 +48,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const modalReturnFocusRef = useRef<HTMLElement | null>(null);
     const selectedGroup = groups?.find((group) => String(group.id) === groupId) ?? null;
     const selectedGroupId = selectedGroup?.id;
+    const activeGroupName = loading || errorMessage ? undefined : selectedGroup?.name;
     const memberResult = groupMembers?.groupId === selectedGroupId ? groupMembers : null;
     const members = memberResult?.members ?? null;
     const membersError = memberResult?.error;
@@ -107,6 +108,13 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         void fetchGroups(controller.signal);
         return () => controller.abort();
     }, [groupId]);
+
+    useEffect(() => {
+        if (activeGroupName === undefined) return;
+        const previousTitle = document.title;
+        document.title = `${activeGroupName} | Zeroed`;
+        return () => { document.title = previousTitle; };
+    }, [activeGroupName]);
 
     useEffect(() => {
         if (selectedGroupId === undefined) return;

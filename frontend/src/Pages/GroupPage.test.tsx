@@ -396,6 +396,7 @@ describe("GroupPage responsive layout", () => {
 
     await user.click(await screen.findByRole("link", { name: /Road Trip/ }));
     const ledger = await screen.findByRole("list", { name: "Transactions" });
+    expect(document.title).toBe("Road Trip | Zeroed");
     const [latest, older] = within(ledger).getAllByRole("listitem");
     expect(latest).toHaveTextContent("Train tickets");
     expect(older).toHaveTextContent("Hotel deposit");
@@ -410,6 +411,7 @@ describe("GroupPage responsive layout", () => {
     await user.click(within(latest).getByRole("link", { name: /Train tickets/ }));
     expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    expect(document.title).toBe("Road Trip | Zeroed");
     await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
     expect(screen.getByRole("heading", { name: "Edit Expense" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Paid by:" })).toHaveDisplayValue("You");
@@ -563,13 +565,16 @@ describe("GroupPage responsive layout", () => {
   it("allows signing out from the header when viewing a group on desktop", async () => {
     const user = userEvent.setup();
     mockedApi.post.mockResolvedValue({ data: {} });
+    const defaultTitle = document.title;
     const router = renderGroupRoute("/groups/1", 1280);
 
     expect(await screen.findByRole("heading", { name: "Road Trip" })).toBeInTheDocument();
+    expect(document.title).toBe("Road Trip | Zeroed");
 
     const banner = screen.getByRole("banner");
     await user.click(within(banner).getByRole("button", { name: "Logout" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    expect(document.title).toBe(defaultTitle);
 
     expect(mockedApi.get).toHaveBeenCalledWith("/api/auth/csrf");
     expect(mockedApi.post).toHaveBeenCalledWith("/api/auth/logout");
