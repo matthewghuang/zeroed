@@ -11,7 +11,7 @@ The goal is to simplify shared expense management by automating calculations, tr
 - **Expense Splitting:** Split bills equally, by percentage, ratio, or exact amount.
 - **Settlement Payments:** Record full or partial payments made to other group members. Use Pay on a suggested settlement you owe to prefill the recipient and amount. Recorded payments update balances and appear in the group's transaction history.
 - **Multi-Currency Support:** Lock Frankfurter daily reference rates per expense; track balances and settlement suggestions in the group's base currency.
-- **Automatic Categorization:** Classify expenses using natural language processing.
+- **Automatic Categorization:** Get a category suggestion as you type an expense description. Choose a different category at any time before saving.
 - **Notifications:** Reminders for outstanding balances and expense updates.
 
 *Some features are planned and may not yet be implemented.*

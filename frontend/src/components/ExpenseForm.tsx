@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import axios from "axios";
 import api, { type Expense } from "../api";
 import currencies from "../currencies";
+import { DEFAULT_EXPENSE_CATEGORY, expenseCategories, type ExpenseCategory } from "../expenseCategories";
 import LoginNotif from "./ErrorNotif";
 import memberLabel from "../memberLabel";
 
@@ -31,6 +32,13 @@ interface ExpenseFormProps {
 
 function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
+  const title = description.trim();
+  const isEditing = expense !== null;
+  const categoryId = useId();
+  const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory>();
+  const [suggestion, setSuggestion] = useState<{ title: string; category: ExpenseCategory }>();
+  const suggestedCategory = suggestion?.title === title ? suggestion.category : undefined;
+  const category = selectedCategory ?? expense?.category ?? suggestedCategory ?? "";
   const [amount, setAmount] = useState(expense?.amount ?? "");
   const [currencyOverride, setCurrencyOverride] = useState<string>();
   const currency = currencyOverride ?? expense?.currency ?? baseCurrency;
@@ -77,6 +85,31 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   };
 
   useEffect(() => {
+    if (isEditing || selectedCategory || title.length < 3 || title.length > 200) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      try {
+        await api.get("/api/auth/csrf", { signal });
+        if (signal.aborted) return;
+        const { data } = await api.post<{ category: string }>("/api/expenses/classify", { title }, { signal });
+        if (!signal.aborted) {
+          const match = expenseCategories.find((value) => value === data?.category);
+          setSuggestion({ title, category: match ?? DEFAULT_EXPENSE_CATEGORY });
+        }
+      } catch {
+        // Classification is optional. The user can still choose a category or save.
+      }
+    }, 900);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isEditing, selectedCategory, title]);
+
+  useEffect(() => {
     const sequence = ++quoteSequence.current;
     setQuoteError("");
     if (expense && amount === expense.amount && currency === expense.currency) {
@@ -116,6 +149,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
       await api.get("/api/auth/csrf");
       const payload = {
         description,
+        ...(!expense || category !== expense.category ? { category: category || DEFAULT_EXPENSE_CATEGORY } : {}),
         ...(!expense || amount !== expense.amount ? { amount } : {}),
         ...(!expense || currency !== expense.currency ? { currency } : {}),
         ...(date && date !== expense?.date ? { date } : {}),
@@ -145,6 +179,17 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
             <div className="form-floating">
               <input id="description" className="form-control" placeholder=" " value={description} onChange={(e) => setDescription(e.target.value)} />
               <label htmlFor="description" className="text-body-secondary">Description:</label>
+            </div>
+            <div className="form-floating">
+              <select id={categoryId} className="form-select" value={category}
+                onChange={(e) => setSelectedCategory(e.target.value as ExpenseCategory)}>
+                <option value="" disabled>Select a category (defaults to {DEFAULT_EXPENSE_CATEGORY})</option>
+                {expenseCategories.map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+              <label htmlFor={categoryId} className="text-body-secondary">Category:</label>
+              <span className="visually-hidden" role="status">
+                {!selectedCategory && suggestedCategory && `Suggested category: ${suggestedCategory}.`}
+              </span>
             </div>
             <div className="expense-amount-fields d-grid gap-2">
               <div className="form-floating">

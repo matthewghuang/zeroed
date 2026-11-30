@@ -33,14 +33,15 @@ const roommatesMembers = [
 
 const latestExpense: Expense = {
   id: 21, groupId: 1, description: "Train tickets", date: "2026-11-29",
+  category: "Transportation",
   amount: "60.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "60.00",
   exchangeRate: "1.00", rateDate: "2026-11-29", paidBy: roadTripMembers[1],
   createdBy: roadTripMembers[1],
   splits: [{ userId: 10, amount: "30.00" }, { userId: 11, amount: "30.00" }],
 };
-const roadTripExpenses = [
+const roadTripExpenses: Expense[] = [
   latestExpense,
-  { ...latestExpense, id: 22, description: "Hotel deposit", date: "2026-11-27" },
+  { ...latestExpense, id: 22, description: "Hotel deposit", date: "2026-11-27", category: "Travel" },
 ];
 const expenseTransactions = (expenses: Expense[]) => expenses.map((expense) => ({ type: "expense", expense }));
 
@@ -439,6 +440,22 @@ describe("GroupPage responsive layout", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(router.state.location.pathname).toBe("/groups/1");
     expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
+  });
+
+  it("shows the saved category and lets the creator change it", async () => {
+    const user = userEvent.setup();
+    mockedApi.patch.mockResolvedValueOnce({ data: { ...latestExpense, category: "Travel" } });
+    renderGroupRoute("/groups/1/expenses/21", 1280);
+
+    expect(await screen.findByText("Category: Transportation")).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
+    const category = screen.getByRole("combobox", { name: "Category:" });
+    expect(category).toHaveValue("Transportation");
+    await user.selectOptions(category, "Travel");
+    await user.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    expect(mockedApi.patch).toHaveBeenCalledWith("/api/expenses/21", expect.objectContaining({ category: "Travel" }));
+    expect(await screen.findByText("Category: Travel")).toBeVisible();
   });
 
   it("hides Edit Expense from the payer when another member created the expense", async () => {

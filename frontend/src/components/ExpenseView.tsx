@@ -87,6 +87,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
             {expense ? (
                 <div className="zeroed-subcard text-white p-3 p-md-4">
                     <h3 className="mb-2 text-break">{expense.description}</h3>
+                    <p className="text-white-50 mb-2">Category: {expense.category}</p>
                     <p className="fs-4 fw-bold text-success mb-1">{expense.amount} {expense.currency}</p>
                     <p className="fs-5 fw-semibold mb-2">{expense.convertedAmount} {expense.baseCurrency}</p>
                     {expense.currency !== expense.baseCurrency && (
