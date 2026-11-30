@@ -1,6 +1,5 @@
 import type { Ref } from "react";
 import { Link } from "react-router-dom";
-import logoImage from "../assets/zeroedIconLeft.png";
 
 interface MainHeaderProps {
   showMenuButton?: boolean;
@@ -38,11 +37,7 @@ function MainHeader({
       )}
 
       <Link to="/groups" className="main-header-brand d-flex align-items-center flex-shrink-0">
-        <img
-          src={logoImage}
-          alt="Zeroed Logo"
-          className="main-header-logo"
-        />
+        <span className="zeroed-wordmark">ZEROED</span>
       </Link>
 
       <div className="d-none d-md-flex align-items-center gap-2 ms-auto">
