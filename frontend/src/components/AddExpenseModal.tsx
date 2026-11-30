@@ -1,62 +1,24 @@
-import { useEffect, useRef, useState } from "react";
-import api from "../api";
+import { useEffect, useState } from "react";
+import api, { type MemberProfile } from "../api";
 import ExpenseForm from "./ExpenseForm";
+import AddTransactionModal, { type TransactionModalControls, type TransactionModalGroup } from "./AddTransactionModal";
 
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
-
-interface ModalGroup {
-  id: number;
-  name: string;
-  baseCurrency: string;
-}
-
-interface Member {
-  id: number;
-  email: string;
-}
-
-interface AddExpenseModalProps {
-  groups: ModalGroup[];
-  initialGroupId: number | null;
-  initialMembers?: Member[];
-  onClose: () => void;
+interface AddExpenseModalProps extends TransactionModalControls {
+  initialMembers?: MemberProfile[];
   onExpenseCreated: (groupId: number) => void;
-  onCreateGroup: () => void;
-  onReturnFocus?: () => void;
 }
 
-function AddExpenseModal({
-  groups,
-  initialGroupId,
-  initialMembers,
-  onClose,
-  onExpenseCreated,
-  onCreateGroup,
-  onReturnFocus,
-}: AddExpenseModalProps) {
-  const [selectedGroupId, setSelectedGroupId] = useState<number | null>(
-    () => initialGroupId ?? groups[0]?.id ?? null,
-  );
+interface ExpenseFieldsProps extends Pick<AddExpenseModalProps, "initialGroupId" | "initialMembers" | "onExpenseCreated"> {
+  group: TransactionModalGroup;
+}
+
+function ExpenseFields({ group, initialGroupId, initialMembers, onExpenseCreated }: ExpenseFieldsProps) {
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [fetchedMembers, setFetchedMembers] = useState<(
-    { groupId: number } & ({ members: Member[]; error?: never } | { members?: never; error: string })
+    { groupId: number } & ({ members: MemberProfile[]; error?: never } | { members?: never; error: string })
   ) | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  const onReturnFocusRef = useRef(onReturnFocus);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-    onReturnFocusRef.current = onReturnFocus;
-  }, [onClose, onReturnFocus]);
-
-  const activeGroup = groups.find((group) => group.id === selectedGroupId) ?? groups[0] ?? null;
-  const activeGroupId = activeGroup?.id ?? null;
-  const hasActiveGroup = activeGroupId !== null;
-  const usesInitialMembers =
-    hasActiveGroup && initialGroupId !== null && activeGroupId === initialGroupId && initialMembers !== undefined;
-
+  const activeGroupId = group.id;
+  const usesInitialMembers = activeGroupId === initialGroupId && initialMembers !== undefined;
   const groupMembers = fetchedMembers?.groupId === activeGroupId ? fetchedMembers : null;
   const members = usesInitialMembers ? initialMembers : groupMembers?.members ?? null;
   const defaultPaidByUserId = currentUserEmail === null
@@ -64,8 +26,6 @@ function AddExpenseModal({
     : members?.find((member) => member.email === currentUserEmail)?.id;
 
   useEffect(() => {
-    if (!hasActiveGroup) return;
-
     const controller = new AbortController();
     api.get<string>("/api/auth/me", { signal: controller.signal, responseType: "text" })
       .then(({ data }) => {
@@ -75,14 +35,14 @@ function AddExpenseModal({
       });
 
     return () => controller.abort();
-  }, [hasActiveGroup]);
+  }, []);
 
   useEffect(() => {
-    if (activeGroupId === null || usesInitialMembers) return;
+    if (usesInitialMembers) return;
 
     const controller = new AbortController();
     api
-      .get<Member[]>(`/api/groups/${activeGroupId}/members`, { signal: controller.signal })
+      .get<MemberProfile[]>(`/api/groups/${activeGroupId}/members`, { signal: controller.signal })
       .then(({ data }) => {
         if (!controller.signal.aborted) setFetchedMembers({ groupId: activeGroupId, members: data });
       }, () => {
@@ -94,127 +54,25 @@ function AddExpenseModal({
     return () => controller.abort();
   }, [activeGroupId, usesInitialMembers]);
 
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
-      requestAnimationFrame(() => onReturnFocusRef.current?.());
-    };
-  }, []);
-
   return (
-    <div
-      className="expense-modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        className="expense-modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="expense-modal-title"
-        tabIndex={-1}
-      >
-        <div className="expense-modal-header">
-          <h2 id="expense-modal-title" className="h4 mb-0 text-break">
-            Add expense
-          </h2>
-          <button
-            type="button"
-            className="btn-close btn-close-white expense-modal-close-btn"
-            aria-label="Close expense form"
-            onClick={onClose}
-          />
-        </div>
+    <ExpenseForm
+      groupId={activeGroupId}
+      baseCurrency={group.baseCurrency}
+      members={members}
+      membersError={usesInitialMembers ? undefined : groupMembers?.error}
+      defaultPaidByUserId={defaultPaidByUserId}
+      expense={null}
+      onExpenseCreated={() => onExpenseCreated(activeGroupId)}
+    />
+  );
+}
 
-        {activeGroup === null ? (
-          <>
-            <p className="mb-3">Create a group before adding an expense.</p>
-            <div className="d-grid d-sm-flex justify-content-sm-end gap-2">
-              <button
-                type="button"
-                className="btn btn-primary touch-target-btn"
-                onClick={onCreateGroup}
-              >
-                Create Group
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-light touch-target-btn"
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="form-floating mb-2">
-              <select
-                id="expense-modal-group"
-                className="form-select"
-                value={activeGroup.id}
-                onChange={(event) => setSelectedGroupId(Number(event.target.value))}
-              >
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name} ({group.baseCurrency})
-                  </option>
-                ))}
-              </select>
-              <label htmlFor="expense-modal-group" className="text-body-secondary">Group</label>
-            </div>
-
-            <ExpenseForm
-              groupId={activeGroup.id}
-              baseCurrency={activeGroup.baseCurrency}
-              members={members}
-              membersError={usesInitialMembers ? undefined : groupMembers?.error}
-              defaultPaidByUserId={defaultPaidByUserId}
-              expense={null}
-              onExpenseCreated={() => onExpenseCreated(activeGroup.id)}
-            />
-
-            <div className="d-grid d-sm-flex justify-content-sm-end mt-3">
-              <button
-                type="button"
-                className="btn btn-outline-light touch-target-btn"
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+function AddExpenseModal({ initialGroupId, initialMembers, onExpenseCreated, ...controls }: AddExpenseModalProps) {
+  return (
+    <AddTransactionModal {...controls} initialGroupId={initialGroupId} kind="expense">
+      {(group) => <ExpenseFields group={group} initialGroupId={initialGroupId}
+        initialMembers={initialMembers} onExpenseCreated={onExpenseCreated} />}
+    </AddTransactionModal>
   );
 }
 

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import api, { type Expense } from "../api";
+import api, { type Expense, type GroupTransaction, type Payment } from "../api";
 import GroupPage, { type Group } from "./GroupPage";
 import { mockViewportWidth } from "../test/setup";
 
@@ -42,14 +42,19 @@ const roadTripExpenses = [
   latestExpense,
   { ...latestExpense, id: 22, description: "Hotel deposit", date: "2026-11-27" },
 ];
+const expenseTransactions = (expenses: Expense[]) => expenses.map((expense) => ({ type: "expense", expense }));
 
 type Member = (typeof roadTripMembers)[number];
 
-function balanceResponse(group: Group, transfers: { from: Member; to: Member; amount: string }[] = []) {
+function balanceResponse(
+  group: Group,
+  transfers: { from: Member; to: Member; amount: string }[] = [],
+  balances: { userId: number; paid: string; owed: string; net: string }[] = [],
+) {
   return { data: {
     groupId: group.id,
     members: [],
-    currencies: [{ currency: group.baseCurrency, members: [], transfers }],
+    currencies: [{ currency: group.baseCurrency, members: balances, transfers }],
     generatedAt: "2026-11-30T00:00:00Z",
   } };
 }
@@ -68,17 +73,166 @@ function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Gr
 describe("GroupPage responsive layout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedApi.post.mockReset();
     mockedApi.get.mockImplementation(async (url: string) => {
       if (url === "/api/auth/me") return { data: "alice@example.com" };
       if (url === "/api/groups") return { data: sampleGroups };
       if (url === "/api/groups/1/members") return { data: roadTripMembers };
       if (url === "/api/groups/2/members") return { data: roommatesMembers };
-      if (url === "/api/groups/1/expenses") return { data: roadTripExpenses };
+      if (url === "/api/groups/1/transactions") return { data: expenseTransactions(roadTripExpenses) };
       if (url === "/api/expenses/21") return { data: latestExpense };
       const balanceGroup = sampleGroups.find(({ id }) => url === `/api/groups/${id}/balances`);
       if (balanceGroup) return balanceResponse(balanceGroup);
       return { data: [] };
     });
+  });
+
+  it("opens Add Payment on mobile, defaults the amount for the chosen recipient, and clears it for a different currency or group", async () => {
+    const user = userEvent.setup();
+    const get = mockedApi.get.getMockImplementation()!;
+    mockedApi.get.mockImplementation(async (url) =>
+      url === "/api/groups/1/balances"
+        ? balanceResponse(sampleGroups[0], [{ from: roadTripMembers[1], to: roadTripMembers[0], amount: "30.00" }])
+        : get(url),
+    );
+    renderGroupRoute("/groups", 375);
+    await screen.findByRole("heading", { name: "Groups" });
+    const nav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    const trigger = within(nav).getByRole("button", { name: "Add Payment" });
+    await user.click(trigger);
+
+    const dialog = within(screen.getByRole("dialog", { name: "Add payment" }));
+    const group = dialog.getByRole("combobox", { name: "Group" });
+    const recipient = dialog.getByRole("combobox", { name: "Recipient" });
+    const currency = dialog.getByRole("combobox", { name: "Currency" });
+    const save = dialog.getByRole("button", { name: "Record Payment" });
+    expect(group).toHaveDisplayValue("Road Trip (CAD)");
+    await dialog.findByRole("option", { name: "bob@example.com" });
+    expect(dialog.queryByRole("option", { name: "alice@example.com" })).not.toBeInTheDocument();
+    expect(save).toBeDisabled();
+
+    await user.selectOptions(recipient, "11");
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Amount (CAD)" })).toHaveValue("30.00"));
+    await user.selectOptions(currency, "JPY");
+    const yen = dialog.getByRole("textbox", { name: "Amount (JPY)" });
+    expect(yen).toHaveValue("");
+    await user.type(yen, "2.50");
+    expect(save).toBeDisabled();
+    await user.clear(yen);
+    await user.type(yen, "9223372036854775808");
+    expect(save).toBeDisabled();
+    await user.clear(yen);
+    await user.type(yen, "250");
+    expect(save).toBeEnabled();
+
+    await user.selectOptions(group, "2");
+    await dialog.findByRole("option", { name: "charlie@example.com" });
+    expect(dialog.queryByRole("option", { name: "bob@example.com" })).not.toBeInTheDocument();
+    await user.selectOptions(dialog.getByRole("combobox", { name: "Recipient" }), "12");
+    expect(dialog.getByRole("combobox", { name: "Currency" })).toHaveValue("USD");
+    expect(dialog.getByRole("textbox", { name: "Amount (USD)" })).toHaveValue("");
+    expect(dialog.getByRole("button", { name: "Record Payment" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(mockedApi.post).not.toHaveBeenCalled();
+  });
+
+  it("opens and cancels Add Payment from the desktop header with the active group selected", async () => {
+    const user = userEvent.setup();
+    renderGroupRoute("/groups/2", 1280);
+    await screen.findByRole("heading", { name: "Roommates" });
+    const trigger = within(screen.getByRole("banner")).getByRole("button", { name: "Add Payment" });
+    await user.click(trigger);
+
+    const dialog = within(screen.getByRole("dialog", { name: "Add payment" }));
+    expect(dialog.getByRole("combobox", { name: "Group" })).toHaveDisplayValue("Roommates (USD)");
+    expect(await dialog.findByRole("option", { name: "charlie@example.com" })).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("records partial and full payments from outgoing suggestions and shows the saved payments in the ledger", async () => {
+    const user = userEvent.setup();
+    const get = mockedApi.get.getMockImplementation()!;
+    let remaining = "30.00";
+    let payments: GroupTransaction[] = [];
+    mockedApi.get.mockImplementation(async (url) => {
+      if (url === "/api/groups/1/balances") {
+        return balanceResponse(sampleGroups[0], remaining === "0.00" ? [] : [
+          { from: roadTripMembers[1], to: roadTripMembers[0], amount: remaining },
+        ], [
+          { userId: 10, paid: "0.00", owed: "30.00", net: remaining === "0.00" ? remaining : `-${remaining}` },
+          { userId: 11, paid: "60.00", owed: "30.00", net: remaining },
+        ]);
+      }
+      if (url === "/api/groups/1/transactions") return { data: [...payments, ...expenseTransactions(roadTripExpenses)] };
+      return get(url);
+    });
+    mockedApi.post.mockRejectedValueOnce(new Error("Network error")).mockImplementation(async (_, body) => {
+      const payload = body as Pick<Payment, "amount" | "currency" | "date" | "note">;
+      const payment = {
+        id: payments.length + 1, sender: roadTripMembers[1], recipient: roadTripMembers[0],
+        amount: payload.amount, currency: payload.currency, baseCurrency: "CAD",
+        convertedAmount: payload.amount, exchangeRate: "1", rateDate: payload.date,
+        date: payload.date, note: payload.note ?? null,
+      };
+      remaining = payments.length === 0 ? "20.00" : "0.00";
+      payments = [{ type: "payment", payment }, ...payments];
+      return { data: payment };
+    });
+    renderGroupRoute("/groups/1", 1280);
+
+    const settlements = await screen.findByRole("region", { name: "Suggested settlements" });
+    const pay = await within(settlements).findByRole("button", { name: "Pay bob@example.com" });
+    await user.click(pay);
+    expect(mockedApi.post).not.toHaveBeenCalled();
+
+    let dialog = within(screen.getByRole("dialog", { name: "Add payment" }));
+    expect(dialog.getByRole("combobox", { name: "Recipient" })).toHaveDisplayValue("bob@example.com");
+    const amount = dialog.getByRole("textbox", { name: "Amount (CAD)" });
+    expect(amount).toHaveValue("30.00");
+    await user.clear(amount);
+    await user.type(amount, "0");
+    const save = dialog.getByRole("button", { name: "Record Payment" });
+    expect(save).toBeDisabled();
+    await user.clear(amount);
+    await user.type(amount, "10.00");
+    const date = dialog.getByLabelText("Payment date");
+    await user.clear(date);
+    await user.type(date, "2026-11-30");
+    const note = dialog.getByRole("textbox", { name: "Note (optional)" });
+    await user.type(note, "First installment");
+    await user.click(save);
+    expect(await dialog.findByRole("alert")).toHaveTextContent("Payment could not be recorded");
+    expect(amount).toHaveValue("10.00");
+    expect(note).toHaveValue("First installment");
+    await user.click(save);
+    expect(mockedApi.get).toHaveBeenCalledWith("/api/auth/csrf");
+    expect(mockedApi.post).toHaveBeenLastCalledWith("/api/groups/1/payments", {
+      recipientUserId: 11, amount: "10.00", currency: "CAD", date: "2026-11-30", note: "First installment",
+    });
+    expect(await screen.findByText("Payment recorded.")).toBeVisible();
+    expect(screen.queryByRole("dialog", { name: "Add payment" })).not.toBeInTheDocument();
+    expect(await within(settlements).findByText("20.00 CAD")).toBeVisible();
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
+    const [payment, expense] = within(ledger).getAllByRole("listitem");
+    expect(payment).toHaveTextContent("Payment");
+    expect(payment).toHaveTextContent("alice@example.com paid bob@example.com");
+    expect(payment).toHaveTextContent("First installment");
+    expect(payment).toHaveTextContent("10.00 CAD");
+    expect(expense).toHaveTextContent("Train tickets");
+
+    await user.click(within(settlements).getByRole("button", { name: "Pay bob@example.com" }));
+    dialog = within(screen.getByRole("dialog", { name: "Add payment" }));
+    expect(dialog.getByRole("textbox", { name: "Amount (CAD)" })).toHaveValue("20.00");
+    await user.click(dialog.getByRole("button", { name: "Record Payment" }));
+    expect(mockedApi.post).toHaveBeenLastCalledWith("/api/groups/1/payments", expect.objectContaining({
+      recipientUserId: 11, amount: "20.00", currency: "CAD",
+    }));
+    expect(await within(settlements).findByText("Everyone is settled.")).toBeVisible();
+    expect(within(settlements).getByText("0.00 CAD")).toBeVisible();
+    await waitFor(() => expect(within(ledger).getAllByRole("listitem")[0]).toHaveTextContent("20.00 CAD"));
+    expect(within(settlements).queryByRole("button", { name: /^Pay/ })).not.toBeInTheDocument();
   });
 
   it("shows bottom navigation on mobile and opens an Add Expense modal with a group picker", async () => {
@@ -201,7 +355,7 @@ describe("GroupPage responsive layout", () => {
     const roadTripLink = within(cards[0]).getByRole("link", { name: /Road Trip/ });
     expect(roadTripLink).toHaveAttribute("href", "/groups/1");
     expect(within(roadTripLink).getByRole("heading", { level: 2, name: "Road Trip" })).toBeInTheDocument();
-    expect(within(roadTripLink).getByText("View expenses")).toBeVisible();
+    expect(within(roadTripLink).getByText("View transactions")).toBeVisible();
     expect(within(roadTripLink).getByText("CAD")).toBeInTheDocument();
 
     const roommatesLink = within(cards[1]).getByRole("link", { name: /Roommates/ });
@@ -231,7 +385,7 @@ describe("GroupPage responsive layout", () => {
     const router = renderGroupRoute("/groups", 1280);
 
     await user.click(await screen.findByRole("link", { name: /Road Trip/ }));
-    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
     const [latest, older] = within(ledger).getAllByRole("listitem");
     expect(latest).toHaveTextContent("Train tickets");
     expect(older).toHaveTextContent("Hotel deposit");
@@ -248,13 +402,13 @@ describe("GroupPage responsive layout", () => {
 
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe("/groups/1");
-    const restoredLedger = await screen.findByRole("list", { name: "Expenses" });
+    const restoredLedger = await screen.findByRole("list", { name: "Transactions" });
     expect(within(restoredLedger).getByRole("link", { name: /Train tickets/ })).toHaveAttribute("href", "/groups/1/expenses/21");
 
     await act(() => router.navigate(1));
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
   });
 
   it("loads an expense from a direct URL and goes to its group when Back is clicked", async () => {
@@ -264,7 +418,7 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(router.state.location.pathname).toBe("/groups/1");
-    expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
   });
 
   it("hides Edit Expense from the payer when another member created the expense", async () => {
@@ -292,7 +446,7 @@ describe("GroupPage responsive layout", () => {
     let expenses = roadTripExpenses;
     const get = mockedApi.get.getMockImplementation()!;
     mockedApi.get.mockImplementation(async (url) => {
-      if (url === "/api/groups/1/expenses") return { data: expenses };
+      if (url === "/api/groups/1/transactions") return { data: expenseTransactions(expenses) };
       if (url === "/api/groups/1/balances" && expenses !== roadTripExpenses) {
         return balanceResponse(sampleGroups[0], [
           { from: roadTripMembers[0], to: roadTripMembers[1], amount: "30.00" },
@@ -306,7 +460,7 @@ describe("GroupPage responsive layout", () => {
     });
     renderGroupRoute("/groups/1", 1280);
 
-    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
     const settlements = screen.getByRole("region", { name: "Suggested settlements" });
     expect(await within(settlements).findByText("Everyone is settled.")).toBeVisible();
     await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Add Expense" }));
@@ -335,7 +489,7 @@ describe("GroupPage responsive layout", () => {
 
     const settlements = await screen.findByRole("region", { name: "Suggested settlements" });
     expect(within(settlements).getByRole("status")).toHaveTextContent("Loading suggested settlements");
-    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
     const members = screen.getByRole("complementary", { name: "Members" });
     await within(members).findByText("bob@example.com");
 
@@ -345,7 +499,7 @@ describe("GroupPage responsive layout", () => {
     expect(within(members).getByText("bob@example.com")).toBeVisible();
   });
 
-  it("renders an empty state card when the user has no groups", async () => {
+  it("offers to create a group before recording a payment when the user has no groups", async () => {
     const user = userEvent.setup();
     mockedApi.get.mockResolvedValueOnce({ data: [] });
     renderGroupRoute("/groups", 1280, []);
@@ -358,7 +512,10 @@ describe("GroupPage responsive layout", () => {
     const createGroupButton = within(main).getByRole("button", { name: "Create Group" });
     expect(emptyMessage.compareDocumentPosition(createGroupButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await user.click(createGroupButton);
+    await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Add Payment" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Add payment" }));
+    expect(dialog.getByText("Create a group before adding a payment.")).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Create Group" }));
     expect(within(main).getByRole("heading", { level: 1, name: "Create Group" })).toBeInTheDocument();
   });
 

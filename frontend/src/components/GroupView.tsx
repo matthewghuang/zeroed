@@ -1,24 +1,24 @@
 import { useState, type FormEvent } from 'react';
-import api from "../api";
+import api, { type MemberProfile } from "../api";
 import ErrorNotif from './ErrorNotif';
-import ExpenseList from './ExpenseList';
+import TransactionList from './TransactionList';
 import { SuggestedSettlements } from './GroupBalance';
+import type { GroupBalanceResult } from './useGroupBalance';
 
-interface Member {
-    id: number;
-    email: string;
-}
 interface GroupViewProps {
     selectedGroup: { id: number; name: string };
-    members: Member[] | null;
+    members: MemberProfile[] | null;
     membersError?: string;
+    balance: GroupBalanceResult;
+    currentUserId?: number;
+    onPay: (recipientId: number, trigger: HTMLButtonElement) => void;
     onOpenExpenseForm: () => void;
     onAddExpenseButtonMount: (button: HTMLButtonElement | null) => void;
     onMemberAdded: () => void;
-    expenseRefreshKey: number;
+    transactionRefreshKey: number;
 }
 
-function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, onAddExpenseButtonMount, onMemberAdded, expenseRefreshKey }: GroupViewProps) {
+function GroupView({ selectedGroup, members, membersError, balance, currentUserId, onPay, onOpenExpenseForm, onAddExpenseButtonMount, onMemberAdded, transactionRefreshKey }: GroupViewProps) {
     const [email, setEmail] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
@@ -57,13 +57,13 @@ function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, on
             </div>
 
             <div className="group-detail-grid d-grid align-items-start gap-4">
-                <ExpenseList
+                <TransactionList
                     key={selectedGroup.id}
                     groupId={selectedGroup.id}
-                    refreshKey={expenseRefreshKey}
+                    refreshKey={transactionRefreshKey}
                 />
                 <div className="d-flex flex-column gap-4">
-                    <SuggestedSettlements groupId={selectedGroup.id} refreshKey={expenseRefreshKey} />
+                    <SuggestedSettlements balance={balance} currentUserId={currentUserId} members={members} onPay={onPay} />
                     <aside aria-labelledby="group-members-heading">
                         <h2 id="group-members-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Members</h2>
                         {membersError ? (

@@ -1,5 +1,10 @@
 import axios from "axios"
 
+export interface MemberProfile {
+  id: number;
+  email: string;
+}
+
 export interface Expense {
   id: number;
   groupId: number;
@@ -15,6 +20,22 @@ export interface Expense {
   createdBy: { id: number; email: string };
   splits: { userId: number; amount: string }[];
 }
+
+export interface Payment {
+  id: number;
+  sender: MemberProfile;
+  recipient: MemberProfile;
+  amount: string;
+  currency: string;
+  baseCurrency: string;
+  convertedAmount: string;
+  exchangeRate: string;
+  rateDate: string;
+  date: string;
+  note: string | null;
+}
+
+export type GroupTransaction = { type: "expense"; expense: Expense } | { type: "payment"; payment: Payment };
 
 export default axios.create({
   withCredentials:true,

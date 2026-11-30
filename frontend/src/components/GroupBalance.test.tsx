@@ -67,10 +67,13 @@ describe("GroupBalance and GroupView mobile layout", () => {
       <GroupView
         selectedGroup={{ id: 1, name: "Road Trip" }}
         members={balanceResponse.members}
+        balance={balanceResponse}
+        currentUserId={10}
+        onPay={vi.fn()}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
         onMemberAdded={vi.fn()}
-        expenseRefreshKey={0}
+        transactionRefreshKey={0}
       />,
     );
 
@@ -78,7 +81,8 @@ describe("GroupBalance and GroupView mobile layout", () => {
     const settlements = screen.getByRole("region", { name: "Suggested settlements" });
     expect(settlements.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
-    expect(within(settlements).getByText("30.00 CAD")).toBeVisible();
+    expect(within(settlements).queryByRole("button", { name: /^Pay/ })).not.toBeInTheDocument();
+    expect(within(within(settlements).getByRole("list")).getByText("30.00 CAD")).toBeVisible();
     expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
     expect(screen.queryByText(/^Balances \(/)).not.toBeInTheDocument();
