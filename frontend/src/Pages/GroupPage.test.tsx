@@ -21,9 +21,14 @@ const sampleGroups: Group[] = [
   { id: 2, name: "Roommates", baseCurrency: "USD" },
 ];
 
-const sampleMembers = [
+const roadTripMembers = [
   { id: 10, email: "alice@example.com" },
   { id: 11, email: "bob@example.com" },
+];
+
+const roommatesMembers = [
+  { id: 10, email: "alice@example.com" },
+  { id: 12, email: "charlie@example.com" },
 ];
 
 function renderGroupRoute(initialPath: string, viewportWidth: number) {
@@ -49,36 +54,70 @@ describe("GroupPage responsive layout", () => {
     vi.clearAllMocks();
     mockedApi.get.mockImplementation(async (url: string) => {
       if (url === "/api/groups") return { data: sampleGroups };
-      if (url.endsWith("/members")) return { data: sampleMembers };
+      if (url === "/api/groups/1/members") return { data: roadTripMembers };
+      if (url === "/api/groups/2/members") return { data: roommatesMembers };
       if (url.endsWith("/balances")) {
-        return { data: { groupId: 1, members: sampleMembers, currencies: [], generatedAt: "2026-11-29T00:00:00Z" } };
+        return { data: { groupId: 1, members: roadTripMembers, currencies: [], generatedAt: "2026-11-29T00:00:00Z" } };
       }
       return { data: [] };
     });
   });
 
-  it("hides the sidebar on mobile and closes the drawer when selecting Create Group", async () => {
+  it("shows bottom navigation on mobile and opens an Add Expense modal with a group picker", async () => {
     const user = userEvent.setup();
     renderGroupRoute("/groups", 375);
 
     expect(await screen.findByRole("heading", { name: "Groups" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Open navigation menu" }));
-    const drawer = screen.getByRole("dialog", { name: "Navigation menu" });
+    const bottomNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(within(bottomNav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(within(bottomNav).getByRole("button", { name: "Add Payment" })).toBeInTheDocument();
 
-    await user.click(within(drawer).getByRole("button", { name: "Create Group" }));
+    await user.click(within(bottomNav).getByRole("button", { name: "Add Expense" }));
 
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Group Name:")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
+    expect(groupSelect.value).toBe("1");
+    expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
+
+    await user.selectOptions(groupSelect, "2");
+
+    expect(groupSelect.value).toBe("2");
+    expect(await within(dialog).findByLabelText("charlie@example.com")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("bob@example.com")).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
   });
 
-  it("preserves persistent sidebar navigation on desktop", async () => {
+  it("pre-selects the active group in Add Expense modal and navigates home via bottom navigation on mobile", async () => {
+    const user = userEvent.setup();
+    renderGroupRoute("/groups/2", 375);
+
+    expect(await screen.findByRole("heading", { name: "Roommates" })).toBeInTheDocument();
+
+    const bottomNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    await user.click(within(bottomNav).getByRole("button", { name: "Add Expense" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
+    expect(groupSelect.value).toBe("2");
+    expect(await within(dialog).findByLabelText("charlie@example.com")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
+
+    await user.click(within(bottomNav).getByRole("link", { name: "Home" }));
+    expect(await screen.findByRole("heading", { name: "Groups" })).toBeInTheDocument();
+  });
+
+  it("preserves persistent sidebar navigation without bottom navigation on desktop", async () => {
     renderGroupRoute("/groups/1", 1280);
 
     const nav = await screen.findByRole("navigation", { name: "Groups navigation" });
     expect(within(nav).getByRole("link", { name: "Road Trip" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Roommates" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
   });
 });

@@ -13,7 +13,6 @@ interface GroupNavigationProps {
   onSelectGroup: (groupId: number) => void;
   onCreateGroup: () => void;
   onSignOut: () => void;
-  onNavigate?: () => void;
 }
 
 function GroupNavigation({
@@ -24,16 +23,12 @@ function GroupNavigation({
   onSelectGroup,
   onCreateGroup,
   onSignOut,
-  onNavigate,
 }: GroupNavigationProps) {
   return (
     <nav aria-label="Groups navigation" className="group-nav d-flex flex-column h-100">
       <Link
         to="/groups"
-        onClick={() => {
-          onSelectGroupsOverview();
-          onNavigate?.();
-        }}
+        onClick={onSelectGroupsOverview}
         className="group-nav-header d-flex align-items-center flex-shrink-0 px-3 py-2 text-white text-decoration-none border-bottom border-black"
       >
         <span className="fs-5 fw-semibold">Groups</span>
@@ -50,10 +45,7 @@ function GroupNavigation({
                 <li key={group.id}>
                   <Link
                     to={`/groups/${group.id}`}
-                    onClick={() => {
-                      onSelectGroup(group.id);
-                      onNavigate?.();
-                    }}
+                    onClick={() => onSelectGroup(group.id)}
                     aria-current={isSelected ? "page" : undefined}
                     className={`group-nav-item d-flex align-items-center justify-content-center text-center text-break text-white text-decoration-none rounded border border-secondary px-3 py-2 ${isSelected ? "is-active" : ""}`}
                   >
@@ -69,10 +61,7 @@ function GroupNavigation({
           <div className="d-grid">
             <button
               type="button"
-              onClick={() => {
-                onCreateGroup();
-                onNavigate?.();
-              }}
+              onClick={onCreateGroup}
               className="btn btn-outline-light touch-target-btn"
             >
               Create Group
@@ -84,10 +73,7 @@ function GroupNavigation({
       <div className="group-nav-footer p-2 border-top border-black">
         <button
           type="button"
-          onClick={() => {
-            onNavigate?.();
-            onSignOut();
-          }}
+          onClick={onSignOut}
           className="btn btn-link text-white text-decoration-none w-100 text-start touch-target-btn"
         >
           Logout

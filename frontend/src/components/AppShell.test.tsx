@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import AppShell from "./AppShell";
 import GroupNavigation from "./GroupNavigation";
+import MobileBottomNav from "./MobileBottomNav";
 import { mockViewportWidth } from "../test/setup";
 
 const sampleGroups = [
@@ -11,120 +12,81 @@ const sampleGroups = [
   { id: 2, name: "Roommates" },
 ];
 
-function renderShell(viewportWidth: number, onSelectGroup = vi.fn(), onCreateGroup = vi.fn()) {
+function renderShell(viewportWidth: number, onGoHome = vi.fn(), onAddExpense = vi.fn()) {
   const viewport = mockViewportWidth(viewportWidth);
   const result = render(
     <MemoryRouter initialEntries={["/groups/1"]}>
       <AppShell
-        sidebar={({ closeDrawer }) => (
+        sidebar={
           <GroupNavigation
             groups={sampleGroups}
             selectedGroupId={1}
             canCreateGroup={true}
             onSelectGroupsOverview={vi.fn()}
-            onSelectGroup={onSelectGroup}
-            onCreateGroup={onCreateGroup}
+            onSelectGroup={vi.fn()}
+            onCreateGroup={vi.fn()}
             onSignOut={vi.fn()}
-            onNavigate={closeDrawer}
           />
-        )}
+        }
+        bottomNav={
+          <MobileBottomNav
+            isHomeActive={false}
+            onGoHome={onGoHome}
+            onAddExpense={onAddExpense}
+          />
+        }
       >
         <h1>Group Details</h1>
       </AppShell>
     </MemoryRouter>,
   );
-  return { ...result, viewport, onSelectGroup, onCreateGroup };
+  return { ...result, viewport, onGoHome, onAddExpense };
 }
 
-describe("AppShell and GroupNavigation", () => {
-  it("hides the persistent sidebar on mobile and opens/closes the drawer via the hamburger menu", async () => {
+describe("AppShell responsive navigation", () => {
+  it.each([320, 375])("replaces the sidebar with bottom navigation at %ipx", async (width) => {
     const user = userEvent.setup();
-    renderShell(375);
+    const { onGoHome, onAddExpense } = renderShell(width);
 
     expect(screen.getByRole("heading", { name: "Group Details" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
 
-    const menuButton = screen.getByRole("button", { name: "Open navigation menu" });
-    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    const bottomNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    const homeLink = within(bottomNav).getByRole("link", { name: "Home" });
+    const addExpenseBtn = within(bottomNav).getByRole("button", { name: "Add Expense" });
+    const addPaymentBtn = within(bottomNav).getByRole("button", { name: "Add Payment" });
 
-    await user.click(menuButton);
+    expect(homeLink).toHaveAttribute("href", "/groups");
+    expect(addPaymentBtn).toBeInTheDocument();
 
-    const drawer = screen.getByRole("dialog", { name: "Navigation menu" });
-    expect(drawer).toHaveAttribute("aria-modal", "true");
-    expect(within(drawer).getByRole("link", { name: "Road Trip" })).toHaveAttribute("aria-current", "page");
-    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    await user.click(homeLink);
+    expect(onGoHome).toHaveBeenCalledTimes(1);
 
-    await user.click(within(drawer).getByRole("button", { name: "Close navigation menu" }));
-
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
-    expect(menuButton).toHaveAttribute("aria-expanded", "false");
-    expect(menuButton).toHaveFocus();
+    await user.click(addExpenseBtn);
+    expect(onAddExpense).toHaveBeenCalledTimes(1);
   });
 
-  it("closes the mobile drawer when Escape is pressed and traps Tab focus inside the drawer", async () => {
-    const user = userEvent.setup();
-    renderShell(320);
-
-    const menuButton = screen.getByRole("button", { name: "Open navigation menu" });
-    await user.click(menuButton);
-
-    const drawer = screen.getByRole("dialog", { name: "Navigation menu" });
-    const closeButton = within(drawer).getByRole("button", { name: "Close navigation menu" });
-    const logoutButton = within(drawer).getByRole("button", { name: "Logout" });
-
-    closeButton.focus();
-    await user.tab({ shift: true });
-    expect(logoutButton).toHaveFocus();
-
-    await user.tab();
-    expect(closeButton).toHaveFocus();
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
-    expect(menuButton).toHaveFocus();
-  });
-
-  it("closes the mobile drawer automatically when a navigation item is selected", async () => {
-    const user = userEvent.setup();
-    const { onSelectGroup } = renderShell(375);
-
-    await user.click(screen.getByRole("button", { name: "Open navigation menu" }));
-    const drawer = screen.getByRole("dialog", { name: "Navigation menu" });
-
-    await user.click(within(drawer).getByRole("link", { name: "Roommates" }));
-
-    expect(onSelectGroup).toHaveBeenCalledWith(2);
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
-  });
-
-  it("renders the persistent sidebar on tablet and desktop viewports and closes the drawer when resizing up", async () => {
-    const user = userEvent.setup();
+  it("switches from mobile bottom navigation to the persistent desktop sidebar on resize", () => {
     const { viewport } = renderShell(375);
 
-    await user.click(screen.getByRole("button", { name: "Open navigation menu" }));
-    expect(screen.getByRole("dialog", { name: "Navigation menu" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Mobile navigation" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
 
     act(() => {
       viewport.resizeTo(768);
     });
 
     expect(screen.getByRole("navigation", { name: "Groups navigation" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
   });
 
-  it.each([320, 375])("uses collapsible drawer layout at %ipx", (width) => {
-    renderShell(width);
-
-    expect(screen.getByRole("button", { name: "Open navigation menu" })).toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
-  });
-
-  it.each([768, 1280])("shows the persistent sidebar by default at %ipx", (width) => {
+  it.each([768, 1280])("shows the persistent sidebar without bottom navigation at %ipx", (width) => {
     renderShell(width);
 
     const nav = screen.getByRole("navigation", { name: "Groups navigation" });
     expect(within(nav).getByRole("link", { name: "Road Trip" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open navigation menu" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog", { name: "Navigation menu" })).not.toBeInTheDocument();
   });
 });

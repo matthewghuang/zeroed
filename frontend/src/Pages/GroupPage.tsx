@@ -7,6 +7,8 @@ import ExpenseList from '../components/ExpenseList';
 import ExpenseView from '../components/ExpenseView';
 import AppShell from '../components/AppShell';
 import GroupNavigation from '../components/GroupNavigation';
+import MobileBottomNav from '../components/MobileBottomNav';
+import AddExpenseModal from '../components/AddExpenseModal';
 import bgImage from '../assets/zeroedBG.png';
 import GroupView from '../components/GroupView';
 import ErrorNotif from '../components/ErrorNotif';
@@ -36,51 +38,24 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const [members, setMembers] = useState<Member[]>([]);
     const [loading, setLoading] = useState(groupId !== undefined || groups === null);
     const [errorMessage, setErrorMessage] = useState('');
+    const [isQuickExpenseModalOpen, setIsQuickExpenseModalOpen] = useState(false);
     const location = useLocation();
-    const isCreateExpenseModal = location.pathname === `/groups/${groupId}/expenses/new`;
+    const isRouteExpenseModal = location.pathname === `/groups/${groupId}/expenses/new`;
     const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
     const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
-    const dialogRef = useRef<HTMLDivElement>(null);
+    const mobileAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
+    const modalReturnFocusRef = useRef<HTMLElement | null>(null);
     const selectedGroup = groups?.find((group) => String(group.id) === groupId) ?? null;
-    const isExpenseModalOpen = isCreateExpenseModal && selectedGroup !== null && !loading && !errorMessage;
+    const isExpenseModalOpen = !loading && !errorMessage && (isQuickExpenseModalOpen || (isRouteExpenseModal && selectedGroup !== null));
 
     const navigate = useNavigate();
-    const closeExpenseModal = () => navigate(`/groups/${groupId}`, { replace: true });
 
-    useEffect(() => {
-        if (!isExpenseModalOpen) return;
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        dialogRef.current?.focus();
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                closeExpenseModal();
-                return;
-            }
-            if (event.key !== 'Tab' || !dialogRef.current) return;
-            const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-                'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
-            );
-            if (!focusable.length) return;
-            const first = focusable[0];
-            const last = focusable[focusable.length - 1];
-            if (event.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
-                event.preventDefault();
-                last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
-                event.preventDefault();
-                first.focus();
-            }
-        };
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.body.style.overflow = previousOverflow;
-            document.removeEventListener('keydown', handleKeyDown);
-            requestAnimationFrame(() => addExpenseButtonRef.current?.focus());
-        };
-    }, [isExpenseModalOpen, groupId]);
+    const closeExpenseModal = () => {
+        setIsQuickExpenseModalOpen(false);
+        if (isRouteExpenseModal && groupId !== undefined) {
+            navigate(`/groups/${groupId}`, { replace: true });
+        }
+    };
 
     const fetchGroups = async (signal?: AbortSignal) => {
         setLoading(groupId !== undefined || groups === null);
@@ -103,7 +78,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
             if (axios.isAxiosError(error) && error.response?.status === 401) {
                 navigate('/login', {
                     replace: true,
-                    state: { from: isCreateExpenseModal ? location.pathname : groupId === undefined ? '/groups' : `/groups/${encodeURIComponent(groupId)}` },
+                    state: { from: isRouteExpenseModal ? location.pathname : groupId === undefined ? '/groups' : `/groups/${encodeURIComponent(groupId)}` },
                 });
             } else if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
                 setErrorMessage('Group not found or you do not have access to it.');
@@ -136,18 +111,18 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         try {
             await api.get('/api/auth/csrf');
             await api.post('/api/auth/logout');
-            navigate("/login")
-        } catch (error: any) {
+            navigate("/login");
+        } catch (error: unknown) {
             console.error('Failed to logout', error);
         }
-    }
+    };
 
     return (
         <>
             <AppShell
                 backgroundImage={bgImage}
-                inertBackground={isCreateExpenseModal}
-                sidebar={({ closeDrawer }) => (
+                inertBackground={isExpenseModalOpen}
+                sidebar={
                     <GroupNavigation
                         groups={groups}
                         selectedGroupId={selectedGroup?.id ?? null}
@@ -159,9 +134,22 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                         }}
                         onCreateGroup={() => setCurrentView('createGroup')}
                         onSignOut={signOut}
-                        onNavigate={closeDrawer}
                     />
-                )}
+                }
+                bottomNav={
+                    <MobileBottomNav
+                        isHomeActive={groupId === undefined && currentView === 'groupView'}
+                        onGoHome={() => {
+                            setCurrentView('groupView');
+                            setSelectedExpense(null);
+                        }}
+                        onAddExpense={() => {
+                            modalReturnFocusRef.current = mobileAddExpenseButtonRef.current;
+                            setIsQuickExpenseModalOpen(true);
+                        }}
+                        addExpenseButtonRef={mobileAddExpenseButtonRef}
+                    />
+                }
             >
                 {loading ? (
                     <p className="text-white my-auto" role="status">Loading groups…</p>
@@ -206,7 +194,10 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                             <GroupView
                                 selectedGroup={selectedGroup}
                                 members={members}
-                                onOpenExpenseForm={() => navigate(`/groups/${selectedGroup.id}/expenses/new`, { state: { expenseCreationModal: true } })}
+                                onOpenExpenseForm={() => {
+                                    modalReturnFocusRef.current = addExpenseButtonRef.current;
+                                    navigate(`/groups/${selectedGroup.id}/expenses/new`, { state: { expenseCreationModal: true } });
+                                }}
                                 onAddExpenseButtonMount={(button) => { addExpenseButtonRef.current = button; }}
                                 onOpenExpenseList={() => setCurrentView('expenseList')}
                                 onMemberAdded={() => fetchMembers(selectedGroup.id)}
@@ -259,43 +250,27 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     </>
                 )}
             </AppShell>
-            {isExpenseModalOpen && selectedGroup && (
-                <div
-                    className="expense-modal-backdrop"
-                    onMouseDown={(event) => {
-                        if (event.target === event.currentTarget) closeExpenseModal();
+            {isExpenseModalOpen && (
+                <AddExpenseModal
+                    groups={groups ?? []}
+                    initialGroupId={selectedGroup?.id ?? null}
+                    initialMembers={selectedGroup ? members : undefined}
+                    onClose={closeExpenseModal}
+                    onExpenseCreated={(createdGroupId) => {
+                        if (selectedGroup && createdGroupId === selectedGroup.id) {
+                            setBalanceRefreshKey((key) => key + 1);
+                        }
+                        closeExpenseModal();
                     }}
-                >
-                    <div
-                        ref={dialogRef}
-                        className="expense-modal-dialog"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="expense-modal-title"
-                        tabIndex={-1}
-                    >
-                        <div className="expense-modal-header">
-                            <h2 id="expense-modal-title" className="h4 mb-0 text-break">Add expense to {selectedGroup.name}</h2>
-                            <button type="button" className="btn-close btn-close-white expense-modal-close-btn" aria-label="Close expense form" onClick={closeExpenseModal} />
-                        </div>
-                        <ExpenseForm
-                            groupId={selectedGroup.id}
-                            baseCurrency={selectedGroup.baseCurrency}
-                            members={members}
-                            expense={null}
-                            onExpenseCreated={() => {
-                                setBalanceRefreshKey((key) => key + 1);
-                                closeExpenseModal();
-                            }}
-                        />
-                        <div className="d-grid d-sm-flex justify-content-sm-end mt-3">
-                            <button type="button" className="btn btn-outline-light touch-target-btn" onClick={closeExpenseModal}>Cancel</button>
-                        </div>
-                    </div>
-                </div>
+                    onCreateGroup={() => {
+                        closeExpenseModal();
+                        setCurrentView('createGroup');
+                    }}
+                    onReturnFocus={() => (modalReturnFocusRef.current ?? addExpenseButtonRef.current)?.focus()}
+                />
             )}
         </>
     );
 }
 
-export default GroupPage
+export default GroupPage;
