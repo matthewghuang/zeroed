@@ -2,6 +2,7 @@ import axios from "axios"
 
 export interface Expense {
   id: number;
+  groupId: number;
   description: string;
   amount: string;
   currency: string;
@@ -11,6 +12,7 @@ export interface Expense {
   rateDate: string;
   date: string;
   paidBy: { id: number; email: string };
+  createdBy: { id: number; email: string };
   splits: { userId: number; amount: string }[];
 }
 

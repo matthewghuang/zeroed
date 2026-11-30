@@ -41,7 +41,7 @@ const balanceResponse = {
 describe("GroupBalance and GroupView mobile layout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedApi.get.mockResolvedValue({ data: balanceResponse });
+    mockedApi.get.mockImplementation(async (url) => ({ data: url.endsWith("/balances") ? balanceResponse : [] }));
   });
 
   it("renders stacked mobile balance cards and a desktop balance table with transfers", async () => {
@@ -62,22 +62,27 @@ describe("GroupBalance and GroupView mobile layout", () => {
     expect(within(transfers).getByText("30.00")).toBeInTheDocument();
   });
 
-  it("provides an accessible label for adding a member in GroupView", async () => {
+  it("shows suggested settlements above members without the full balance view", async () => {
     render(
       <GroupView
-        selectedGroup={{ id: 1, name: "Road Trip", baseCurrency: "CAD" }}
+        selectedGroup={{ id: 1, name: "Road Trip" }}
         members={balanceResponse.members}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
-        onOpenExpenseList={vi.fn()}
         onMemberAdded={vi.fn()}
-        balanceRefreshKey={0}
+        expenseRefreshKey={0}
       />,
     );
 
-    expect(screen.getByLabelText("Member email")).toBeInTheDocument();
+    const members = screen.getByRole("complementary", { name: "Members" });
+    const settlements = screen.getByRole("region", { name: "Suggested settlements" });
+    expect(settlements.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
+    expect(within(settlements).getByText("30.00 CAD")).toBeVisible();
+    expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View Expenses" })).toBeInTheDocument();
-    expect(await screen.findByRole("list", { name: "Member balances" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Balances \(/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Member balances" })).not.toBeInTheDocument();
   });
 });

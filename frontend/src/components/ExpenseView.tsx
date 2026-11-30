@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api, { type Expense } from '../api';
 import ErrorNotif from './ErrorNotif';
+import ExpenseForm from './ExpenseForm';
 
 interface Member {
     id: number;
@@ -8,53 +9,74 @@ interface Member {
 }
 
 interface ExpenseViewProps {
-    selectedGroup: { id: number; name: string } | null;
-    selectedExpense: Expense | null;
-    members: Member[];
-    onOpenExpenseEdit: (expense: Expense) => void;
+    selectedGroup: { id: number; name: string; baseCurrency: string };
+    expenseId: string;
+    members: Member[] | null;
+    membersError?: string;
     onBackToList: () => void;
 }
 
-function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdit, onBackToList }: ExpenseViewProps) {
+function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackToList }: ExpenseViewProps) {
+    const { id: groupId, name, baseCurrency } = selectedGroup;
     const [expense, setExpense] = useState<Expense | null>(null);
+    const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
+    const [isEditing, setIsEditing] = useState(false);
 
     useEffect(() => {
-        if (!selectedExpense) {
-            setExpense(null);
-            return;
-        }
-        let active = true;
-        setExpense(null);
-        setErrorMessage('');
-        api.get<Expense>(`/api/expenses/${selectedExpense.id}`)
-            .then((response) => {
-                if (active) setExpense(response.data);
-            })
-            .catch(() => {
-                if (active) setErrorMessage('Unable to load expense details. Please try again.');
+        const controller = new AbortController();
+        api.get<string>('/api/auth/me', { signal: controller.signal, responseType: 'text' })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setCurrentUserEmail(data);
+            }, () => {
+                // Keep the expense read-only when identity is unavailable.
             });
-        return () => { active = false; };
-    }, [selectedExpense?.id]);
+        api.get<Expense>(`/api/expenses/${encodeURIComponent(expenseId)}`, { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                if (data.groupId === groupId) {
+                    setExpense(data);
+                } else {
+                    setErrorMessage('Expense not found in this group.');
+                }
+            }, () => {
+                if (!controller.signal.aborted) setErrorMessage('Unable to load expense details. Please try again.');
+            });
+        return () => controller.abort();
+    }, [expenseId, groupId]);
 
-    const getMemberEmail = (userId: number) => {
-        const member = members.find(m => m.id === userId);
-        return member ? member.email : "Unknown Member";
-    };
+    const canEdit = expense !== null && expense.createdBy.email === currentUserEmail;
+
+    if (isEditing && canEdit) {
+        return (
+            <ExpenseForm
+                groupId={groupId}
+                baseCurrency={baseCurrency}
+                members={members}
+                membersError={membersError}
+                expense={expense}
+                onExpenseCreated={(updatedExpense) => {
+                    if (updatedExpense) setExpense(updatedExpense);
+                    setIsEditing(false);
+                }}
+            />
+        );
+    }
 
     return (
         <div className="zeroed-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto">
-            <h1 className="h2 text-center text-break mb-3 mb-md-4">{selectedGroup?.name}</h1>
+            <h1 className="h2 text-center text-break mb-3 mb-md-4">{name}</h1>
 
             <div className="d-flex flex-column flex-sm-row gap-2 mb-3">
-                <button
-                    type="button"
-                    className="btn btn-outline-light touch-target-btn flex-sm-fill"
-                    onClick={() => expense && onOpenExpenseEdit(expense)}
-                    disabled={!expense}
-                >
-                    Edit Expense
-                </button>
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="btn btn-outline-light touch-target-btn flex-sm-fill"
+                        onClick={() => setIsEditing(true)}
+                    >
+                        Edit Expense
+                    </button>
+                )}
                 <button
                     type="button"
                     className="btn btn-outline-light touch-target-btn flex-sm-fill"
@@ -65,7 +87,7 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
             </div>
 
             {errorMessage && <ErrorNotif message={errorMessage} />}
-            {!expense && selectedExpense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
+            {!expense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
             {expense ? (
                 <div className="zeroed-subcard text-white p-3 p-md-4">
                     <h3 className="mb-2 text-break">{expense.description}</h3>
@@ -78,17 +100,21 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
                         Paid by: <span>{expense.paidBy.email}</span> on {expense.date}
                     </p>
                     <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
-                    <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
-                        {expense.splits?.map((split) => (
-                            <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
-                                <span className="text-break">{getMemberEmail(split.userId)}</span>
-                                <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
-                            </li>
-                        ))}
-                    </ul>
+                    {membersError ? (
+                        <ErrorNotif message={membersError} />
+                    ) : members === null ? (
+                        <p className="text-white-50" role="status">Loading group members…</p>
+                    ) : (
+                        <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
+                            {expense.splits?.map((split) => (
+                                <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
+                                    <span className="text-break">{members.find((member) => member.id === split.userId)?.email ?? 'Unknown Member'}</span>
+                                    <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
-            ) : !selectedExpense ? (
-                <div className="text-center p-4 text-white-50">No expense selected</div>
             ) : null}
         </div>
     );

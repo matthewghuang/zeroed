@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import api from '../api';
 
 interface MemberProfile {
@@ -38,6 +38,71 @@ interface GroupBalanceProps {
     refreshKey: number;
 }
 
+function useGroupBalance(groupId: number, refreshKey: number) {
+    const [result, setResult] = useState<{
+        groupId: number;
+        refreshKey: number;
+        data: GroupBalanceResponse | 'error';
+    } | null>(null);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        api.get<GroupBalanceResponse>(`/api/groups/${groupId}/balances`, { signal: controller.signal })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setResult({ groupId, refreshKey, data });
+            }, () => {
+                if (!controller.signal.aborted) setResult({ groupId, refreshKey, data: 'error' });
+            });
+        return () => controller.abort();
+    }, [groupId, refreshKey]);
+
+    return result?.groupId === groupId && result.refreshKey === refreshKey ? result.data : null;
+}
+
+function SettlementList({ transfers, label, currencyCode }: {
+    transfers: Transfer[];
+    label: string;
+    currencyCode?: string;
+}) {
+    if (transfers.length === 0) return <p className="text-white-50 mb-0">Everyone is settled.</p>;
+
+    return (
+        <ul role="list" aria-label={label} className="list-unstyled d-flex flex-column gap-2 mb-0">
+            {transfers.map((transfer) => (
+                <li
+                    key={`${transfer.from.id}-${transfer.to.id}`}
+                    className="zeroed-subcard d-flex flex-wrap justify-content-between gap-1 px-3 py-2 text-white"
+                >
+                    <span className="text-break">{transfer.from.email} pays {transfer.to.email}</span>
+                    <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+export function SuggestedSettlements({ groupId, refreshKey }: { groupId: number; refreshKey: number }) {
+    const headingId = useId();
+    const balance = useGroupBalance(groupId, refreshKey);
+
+    return (
+        <section aria-labelledby={headingId}>
+            <h2 id={headingId} className="h5 border-bottom border-secondary pb-2 mb-3">Suggested settlements</h2>
+            {balance === 'error' ? (
+                <p className="alert alert-danger py-2 mb-0" role="alert">Failed to load suggested settlements.</p>
+            ) : balance === null ? (
+                <p className="text-white-50 mb-0" role="status">Loading suggested settlements…</p>
+            ) : (
+                <SettlementList
+                    transfers={balance.currencies[0].transfers}
+                    currencyCode={balance.currencies[0].currency}
+                    label="Suggested settlements"
+                />
+            )}
+        </section>
+    );
+}
+
 function getNetClass(net: string) {
     if (net.startsWith('-')) return 'text-danger';
     if (net === '0.00' || /^0(?:\.0+)?$/.test(net)) return 'text-white-50';
@@ -45,36 +110,17 @@ function getNetClass(net: string) {
 }
 
 function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) {
-    const [balance, setBalance] = useState<GroupBalanceResponse | null>(null);
-    const [error, setError] = useState(false);
-
-    useEffect(() => {
-        let current = true;
-        setBalance(null);
-        setError(false);
-
-        api.get<GroupBalanceResponse>(`/api/groups/${groupId}/balances`)
-            .then((response) => {
-                if (current) setBalance(response.data);
-            })
-            .catch(() => {
-                if (current) setError(true);
-            });
-
-        return () => {
-            current = false;
-        };
-    }, [groupId, refreshKey]);
+    const balance = useGroupBalance(groupId, refreshKey);
 
     return (
         <section className="border-top border-secondary mt-4 pt-3" aria-labelledby="group-balance-heading">
-            <h4 id="group-balance-heading" className="border-bottom border-secondary pb-2 mb-3">Balances ({baseCurrency})</h4>
-            {error ? (
+            <h2 id="group-balance-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Balances ({baseCurrency})</h2>
+            {balance === 'error' ? (
                 <p className="alert alert-danger">Failed to load group balances.</p>
             ) : balance === null ? (
                 <p className="text-white-50" role="status">Loading balances…</p>
             ) : balance.currencies.length === 0 ? (
-                <p className="text-white-50">No expenses recorded yet.</p>
+                <p className="text-white-50">No balances yet.</p>
             ) : (
                 <div className="d-flex flex-column gap-3">
                     {balance.currencies.filter((section) => section.currency === baseCurrency).map((currency) => (
@@ -134,22 +180,8 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                 })}
                             </ul>
 
-                            <h5 className="h6 mb-2">Suggested transfers</h5>
-                            {currency.transfers.length === 0 ? (
-                                <p className="text-white-50 mb-0">Everyone is settled.</p>
-                            ) : (
-                                <ul aria-label="Suggested transfers" className="list-unstyled d-flex flex-column gap-2 mb-0">
-                                    {currency.transfers.map((transfer, index) => (
-                                        <li
-                                            key={`${transfer.from.id}-${transfer.to.id}-${index}`}
-                                            className="zeroed-subcard d-flex flex-column flex-sm-row justify-content-sm-between align-items-sm-center gap-1 px-3 py-2 text-white"
-                                        >
-                                            <span className="text-break">{transfer.from.email} pays {transfer.to.email}</span>
-                                            <strong className="flex-shrink-0">{transfer.amount}</strong>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
+                            <h3 className="h6 mb-2">Suggested transfers</h3>
+                            <SettlementList transfers={currency.transfers} label="Suggested transfers" />
                         </section>
                     ))}
                 </div>

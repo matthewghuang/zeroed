@@ -1,30 +1,30 @@
 import { useState, type FormEvent } from 'react';
 import api from "../api";
-import GroupBalance from './GroupBalance';
 import ErrorNotif from './ErrorNotif';
+import ExpenseList from './ExpenseList';
+import { SuggestedSettlements } from './GroupBalance';
 
 interface Member {
     id: number;
     email: string;
 }
 interface GroupViewProps {
-    selectedGroup: { id: number; name: string; baseCurrency: string } | null;
-    members: Member[];
+    selectedGroup: { id: number; name: string };
+    members: Member[] | null;
+    membersError?: string;
     onOpenExpenseForm: () => void;
     onAddExpenseButtonMount: (button: HTMLButtonElement | null) => void;
-    onOpenExpenseList: () => void;
-    onMemberAdded: () => void; // to fetch members again
-    balanceRefreshKey: number;
+    onMemberAdded: () => void;
+    expenseRefreshKey: number;
 }
 
-function GroupView({ selectedGroup, members, onOpenExpenseForm, onAddExpenseButtonMount, onOpenExpenseList, onMemberAdded, balanceRefreshKey }: GroupViewProps) {
+function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, onAddExpenseButtonMount, onMemberAdded, expenseRefreshKey }: GroupViewProps) {
     const [email, setEmail] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
 
     const handleForm = async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        if (!selectedGroup) return;
 
         try {
             setErrorMessage('');
@@ -43,56 +43,62 @@ function GroupView({ selectedGroup, members, onOpenExpenseForm, onAddExpenseButt
     };
 
     return (
-        <div className="zeroed-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto">
-            <h1 className="h2 text-center text-break mb-3 mb-md-4">{selectedGroup?.name}</h1>
-
-            <div className="d-flex flex-column flex-sm-row gap-2 mb-4">
+        <section aria-labelledby="group-detail-heading" className="group-detail text-white">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                <h1 id="group-detail-heading" className="h2 text-break mb-0">{selectedGroup.name}</h1>
                 <button
                     ref={onAddExpenseButtonMount}
                     type="button"
-                    className="btn btn-outline-light touch-target-btn flex-sm-fill"
+                    className="btn btn-outline-light touch-target-btn"
                     onClick={onOpenExpenseForm}
                 >
                     Add Expense
                 </button>
-                <button
-                    type="button"
-                    className="btn btn-outline-light touch-target-btn flex-sm-fill"
-                    onClick={onOpenExpenseList}
-                >
-                    View Expenses
-                </button>
             </div>
 
-            {/* Add members */}
-            <form onSubmit={handleForm} className="mb-4">
-                <label htmlFor="add-member-email" className="form-label">Member email</label>
-                <div className="d-flex flex-column flex-sm-row gap-2">
-                    <input
-                        id="add-member-email"
-                        type="email"
-                        className="form-control flex-grow-1"
-                        placeholder="email@example.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                    />
-                    <button type="submit" className="btn btn-outline-light touch-target-btn flex-shrink-0">Add Member</button>
+            <div className="group-detail-grid d-grid align-items-start gap-4">
+                <ExpenseList
+                    key={selectedGroup.id}
+                    groupId={selectedGroup.id}
+                    refreshKey={expenseRefreshKey}
+                />
+                <div className="d-flex flex-column gap-4">
+                    <SuggestedSettlements groupId={selectedGroup.id} refreshKey={expenseRefreshKey} />
+                    <aside aria-labelledby="group-members-heading">
+                        <h2 id="group-members-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Members</h2>
+                        {membersError ? (
+                            <ErrorNotif message={membersError} />
+                        ) : members === null ? (
+                            <p className="text-white-50" role="status">Loading group members…</p>
+                        ) : (
+                            <ul className="list-group list-group-flush bg-transparent">
+                                {members.map((member) => (
+                                    <li key={member.id} className="list-group-item bg-transparent text-white border-secondary px-0 text-break">
+                                        {member.email}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <form onSubmit={handleForm} className="mt-3">
+                            <label htmlFor="add-member-email" className="form-label">Member email</label>
+                            <div className="d-grid gap-2">
+                                <input
+                                    id="add-member-email"
+                                    type="email"
+                                    className="form-control"
+                                    placeholder="email@example.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                />
+                                <button type="submit" className="btn btn-outline-light touch-target-btn">Add Member</button>
+                            </div>
+                            {successMessage && <div className="mt-3"><ErrorNotif message={successMessage} type="success" /></div>}
+                            {errorMessage && <div className="mt-3"><ErrorNotif message={errorMessage} /></div>}
+                        </form>
+                    </aside>
                 </div>
-                {successMessage && <div className="mt-3"><ErrorNotif message={successMessage} type="success" /></div>}
-                {errorMessage && <div className="mt-3"><ErrorNotif message={errorMessage} /></div>}
-            </form>
-
-            {/* Member List */}
-            <h4 className="border-bottom border-secondary pb-2">Members</h4>
-            <ul className="list-group list-group-flush bg-transparent">
-                {members.map((member) => (
-                    <li key={member.id} className="list-group-item bg-transparent text-white border-secondary px-0 text-break">
-                        {member.email}
-                    </li>
-                ))}
-            </ul>
-            {selectedGroup && <GroupBalance groupId={selectedGroup.id} baseCurrency={selectedGroup.baseCurrency} refreshKey={balanceRefreshKey} />}
-        </div>
+            </div>
+        </section>
     );
 }
 

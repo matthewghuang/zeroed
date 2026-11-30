@@ -1,14 +1,17 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import MainHeader from "./MainHeader";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 768px)";
 
 interface AppShellProps {
-  sidebar: ReactNode;
   bottomNav?: ReactNode;
   children: ReactNode;
   backgroundImage?: string;
   inertBackground?: boolean;
+  onSelectGroupsOverview?: () => void;
+  onAddExpense?: () => void;
+  addExpenseButtonRef?: Ref<HTMLButtonElement>;
+  onSignOut?: () => void;
 }
 
 function getInitialIsDesktop() {
@@ -19,11 +22,14 @@ function getInitialIsDesktop() {
 }
 
 function AppShell({
-  sidebar,
   bottomNav,
   children,
   backgroundImage,
   inertBackground = false,
+  onSelectGroupsOverview,
+  onAddExpense,
+  addExpenseButtonRef,
+  onSignOut,
 }: AppShellProps) {
   const [isDesktop, setIsDesktop] = useState(getInitialIsDesktop);
 
@@ -60,16 +66,15 @@ function AppShell({
       </a>
 
       <div className="flex-shrink-0" inert={inertBackground}>
-        <MainHeader />
+        <MainHeader
+          onSelectGroupsOverview={onSelectGroupsOverview}
+          onAddExpense={onAddExpense}
+          addExpenseButtonRef={addExpenseButtonRef}
+          onSignOut={onSignOut}
+        />
       </div>
 
       <div className="app-shell-body d-flex flex-grow-1 min-w-0" inert={inertBackground}>
-        {isDesktop && (
-          <aside className="app-sidebar flex-shrink-0 border-end border-black">
-            {sidebar}
-          </aside>
-        )}
-
         <main id="main-content" className="app-main flex-grow-1 min-w-0">
           {children}
         </main>
