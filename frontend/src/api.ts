@@ -2,6 +2,7 @@ import axios from "axios"
 
 export interface Expense {
   id: number;
+  groupId: number;
   description: string;
   amount: string;
   currency: string;

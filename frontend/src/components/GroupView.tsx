@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import api, { type Expense } from "../api";
+import api from "../api";
 import ErrorNotif from './ErrorNotif';
 import ExpenseList from './ExpenseList';
 import { SuggestedSettlements } from './GroupBalance';
@@ -14,12 +14,11 @@ interface GroupViewProps {
     membersError?: string;
     onOpenExpenseForm: () => void;
     onAddExpenseButtonMount: (button: HTMLButtonElement | null) => void;
-    onSelectExpense: (expense: Expense) => void;
     onMemberAdded: () => void;
     expenseRefreshKey: number;
 }
 
-function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, onAddExpenseButtonMount, onSelectExpense, onMemberAdded, expenseRefreshKey }: GroupViewProps) {
+function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, onAddExpenseButtonMount, onMemberAdded, expenseRefreshKey }: GroupViewProps) {
     const [email, setEmail] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
@@ -62,7 +61,6 @@ function GroupView({ selectedGroup, members, membersError, onOpenExpenseForm, on
                     key={selectedGroup.id}
                     groupId={selectedGroup.id}
                     refreshKey={expenseRefreshKey}
-                    onSelectExpense={onSelectExpense}
                 />
                 <div className="d-flex flex-column gap-4">
                     <SuggestedSettlements groupId={selectedGroup.id} refreshKey={expenseRefreshKey} />

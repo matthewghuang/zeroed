@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api, { type Expense } from "../api";
 import GroupPage, { type Group } from "./GroupPage";
@@ -32,7 +32,7 @@ const roommatesMembers = [
 ];
 
 const latestExpense: Expense = {
-  id: 21, description: "Train tickets", date: "2026-11-29",
+  id: 21, groupId: 1, description: "Train tickets", date: "2026-11-29",
   amount: "60.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "60.00",
   exchangeRate: "1.00", rateDate: "2026-11-29", paidBy: roadTripMembers[1],
   splits: [{ userId: 10, amount: "30.00" }, { userId: 11, amount: "30.00" }],
@@ -55,20 +55,13 @@ function balanceResponse(group: Group, transfers: { from: Member; to: Member; am
 
 function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Group[] = sampleGroups) {
   mockViewportWidth(viewportWidth);
-  return render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <Routes>
-        <Route
-          path="/groups/:groupId/*"
-          element={<GroupPage groups={groups} onGroupsLoaded={vi.fn()} />}
-        />
-        <Route
-          path="/groups"
-          element={<GroupPage groups={groups} onGroupsLoaded={vi.fn()} />}
-        />
-      </Routes>
-    </MemoryRouter>,
-  );
+  const router = createMemoryRouter([
+    { path: "/groups/:groupId/*", element: <GroupPage groups={groups} onGroupsLoaded={vi.fn()} /> },
+    { path: "/groups", element: <GroupPage groups={groups} onGroupsLoaded={vi.fn()} /> },
+    { path: "/login", element: <></> },
+  ], { initialEntries: [initialPath] });
+  render(<RouterProvider router={router} />);
+  return router;
 }
 
 describe("GroupPage responsive layout", () => {
@@ -234,7 +227,7 @@ describe("GroupPage responsive layout", () => {
     mockedApi.get.mockImplementation((url) =>
       url === "/api/groups/1/members" ? membersResponse : get(url),
     );
-    renderGroupRoute("/groups", 1280);
+    const router = renderGroupRoute("/groups", 1280);
 
     await user.click(await screen.findByRole("link", { name: /Road Trip/ }));
     const ledger = await screen.findByRole("list", { name: "Expenses" });
@@ -246,10 +239,38 @@ describe("GroupPage responsive layout", () => {
 
     resolveMembers({ data: roadTripMembers });
     expect(await within(members).findByText("bob@example.com")).toBeVisible();
-    await user.click(within(latest).getByRole("button", { name: /Train tickets/ }));
+    await user.click(within(latest).getByRole("link", { name: /Train tickets/ }));
+    expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
+    expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Edit Expense" }));
+    expect(screen.getByRole("heading", { name: "Edit Expense" })).toBeVisible();
+
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/groups/1");
+    const restoredLedger = await screen.findByRole("list", { name: "Expenses" });
+    expect(within(restoredLedger).getByRole("link", { name: /Train tickets/ })).toHaveAttribute("href", "/groups/1/expenses/21");
+
+    await act(() => router.navigate(1));
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+  });
+
+  it("loads an expense from a direct URL and goes to its group when Back is clicked", async () => {
+    const user = userEvent.setup();
+    const router = renderGroupRoute("/groups/1/expenses/21", 1280);
+
+    expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(router.state.location.pathname).toBe("/groups/1");
+    expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+  });
+
+  it("does not show an expense under a different group", async () => {
+    renderGroupRoute("/groups/2/expenses/21", 1280);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Expense not found in this group.");
+    expect(screen.queryByRole("heading", { name: "Train tickets" })).not.toBeInTheDocument();
   });
 
   it("refreshes the open ledger and suggested settlements after saving an expense", async () => {
@@ -283,7 +304,7 @@ describe("GroupPage responsive layout", () => {
     await dialog.findByText("60.00 CAD");
     await user.click(dialog.getByRole("button", { name: "Create Expense" }));
 
-    await within(ledger).findByRole("button", { name: /Dinner/ });
+    await within(ledger).findByRole("link", { name: /Dinner/ });
     expect(within(ledger).getAllByRole("listitem")[0]).toHaveTextContent("Dinner");
     expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
     expect(await within(settlements).findByText("bob@example.com pays alice@example.com")).toBeVisible();
@@ -354,12 +375,13 @@ describe("GroupPage responsive layout", () => {
   it("allows signing out from the header when viewing a group on desktop", async () => {
     const user = userEvent.setup();
     mockedApi.post.mockResolvedValue({ data: {} });
-    renderGroupRoute("/groups/1", 1280);
+    const router = renderGroupRoute("/groups/1", 1280);
 
     expect(await screen.findByRole("heading", { name: "Road Trip" })).toBeInTheDocument();
 
     const banner = screen.getByRole("banner");
     await user.click(within(banner).getByRole("button", { name: "Logout" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
 
     expect(mockedApi.get).toHaveBeenCalledWith("/api/auth/csrf");
     expect(mockedApi.post).toHaveBeenCalledWith("/api/auth/logout");

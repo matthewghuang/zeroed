@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api, { type Expense } from "../api";
 import ErrorNotif from './ErrorNotif';
 
 interface ExpenseListProps {
     groupId: number;
     refreshKey: number;
-    onSelectExpense: (expense: Expense) => void;
 }
 
-function ExpenseList({ groupId, refreshKey, onSelectExpense }: ExpenseListProps) {
+function ExpenseList({ groupId, refreshKey }: ExpenseListProps) {
     const [expenses, setExpenses] = useState<Expense[] | 'error' | null>(null);
 
     useEffect(() => {
@@ -36,10 +36,10 @@ function ExpenseList({ groupId, refreshKey, onSelectExpense }: ExpenseListProps)
                 <ol role="list" aria-labelledby="group-expenses-heading" className="list-unstyled d-flex flex-column gap-2 mb-0">
                     {expenses.map((expense) => (
                         <li key={expense.id} className="expense-list-item">
-                            <button
-                                type="button"
+                            <Link
+                                to={`/groups/${groupId}/expenses/${expense.id}`}
+                                state={{ fromGroup: true }}
                                 className="btn expense-list-button text-start w-100 p-3 d-flex flex-column flex-sm-row justify-content-sm-between align-items-sm-center gap-2"
-                                onClick={() => onSelectExpense(expense)}
                             >
                                 <span className="text-break">
                                     <span className="fw-semibold d-block mb-1">{expense.description}</span>
@@ -57,7 +57,7 @@ function ExpenseList({ groupId, refreshKey, onSelectExpense }: ExpenseListProps)
                                         </>
                                     )}
                                 </span>
-                            </button>
+                            </Link>
                         </li>
                     ))}
                 </ol>

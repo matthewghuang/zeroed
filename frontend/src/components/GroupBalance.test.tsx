@@ -69,7 +69,6 @@ describe("GroupBalance and GroupView mobile layout", () => {
         members={balanceResponse.members}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
-        onSelectExpense={vi.fn()}
         onMemberAdded={vi.fn()}
         expenseRefreshKey={0}
       />,

@@ -1,8 +1,7 @@
 import axios from 'axios';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import GroupForm from "../components/GroupForm";
-import ExpenseForm from "../components/ExpenseForm";
 import ExpenseView from '../components/ExpenseView';
 import AppShell from '../components/AppShell';
 import MobileBottomNav from '../components/MobileBottomNav';
@@ -10,7 +9,7 @@ import AddExpenseModal from '../components/AddExpenseModal';
 import bgImage from '../assets/zeroedBG.png';
 import GroupView from '../components/GroupView';
 import ErrorNotif from '../components/ErrorNotif';
-import api, { type Expense } from "../api";
+import api from "../api";
 
 // properties for each group in group list view
 export interface Group {
@@ -31,15 +30,16 @@ interface GroupPageProps {
 
 function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const { groupId } = useParams();
-    const [currentView, setCurrentView] = useState<'groupView' | 'createGroup' | 'editExpense' | 'expenseView'>('groupView');
-    const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+    const [isCreatingGroup, setIsCreatingGroup] = useState(false);
     const [groupMembers, setGroupMembers] = useState<{ groupId: number; members: Member[] | null; error?: string } | null>(null);
     const [memberRefreshKey, setMemberRefreshKey] = useState(0);
     const [loading, setLoading] = useState(groupId !== undefined || groups === null);
     const [errorMessage, setErrorMessage] = useState('');
     const [isQuickExpenseModalOpen, setIsQuickExpenseModalOpen] = useState(false);
     const location = useLocation();
-    const isRouteExpenseModal = location.pathname === `/groups/${groupId}/expenses/new`;
+    const routeExpenseId = useMatch('/groups/:groupId/expenses/:expenseId')?.params.expenseId;
+    const isRouteExpenseModal = routeExpenseId === 'new';
+    const expenseId = isRouteExpenseModal ? undefined : routeExpenseId;
     const [expenseRefreshKey, setExpenseRefreshKey] = useState(0);
     const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const headerAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
@@ -75,7 +75,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
             if (axios.isAxiosError(error) && error.response?.status === 401) {
                 navigate('/login', {
                     replace: true,
-                    state: { from: isRouteExpenseModal ? location.pathname : groupId === undefined ? '/groups' : `/groups/${encodeURIComponent(groupId)}` },
+                    state: { from: location.pathname },
                 });
             } else if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
                 setErrorMessage('Group not found or you do not have access to it.');
@@ -87,7 +87,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         }
     };
 
-    // Navigation within this group's modal must not reload or unmount the group view.
+    // Navigation within the same group does not require reloading the group data.
     useEffect(() => {
         const controller = new AbortController();
         void fetchGroups(controller.signal);
@@ -113,8 +113,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     }, [selectedGroupId, memberRefreshKey]);
 
     const handleGoHome = () => {
-        setCurrentView('groupView');
-        setSelectedExpense(null);
+        setIsCreatingGroup(false);
     };
 
     const signOut = async () => {
@@ -141,7 +140,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                 onSignOut={signOut}
                 bottomNav={
                     <MobileBottomNav
-                        isHomeActive={groupId === undefined && currentView === 'groupView'}
+                        isHomeActive={groupId === undefined && !isCreatingGroup}
                         onGoHome={handleGoHome}
                         onAddExpense={() => {
                             modalReturnFocusRef.current = mobileAddExpenseButtonRef.current;
@@ -159,7 +158,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     </div>
                 ) : (
                     <>
-                        {currentView === 'groupView' && groupId === undefined && (
+                        {!isCreatingGroup && groupId === undefined && (
                             <section className="groups-overview text-white">
                                 <h1 className="h2 mb-4">Groups</h1>
                                 {groups?.length === 0 ? (
@@ -192,7 +191,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 <div className="d-flex justify-content-start mt-4">
                                     <button
                                         type="button"
-                                        onClick={() => setCurrentView('createGroup')}
+                                        onClick={() => setIsCreatingGroup(true)}
                                         className="btn btn-outline-light touch-target-btn"
                                     >
                                         Create Group
@@ -200,7 +199,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 </div>
                             </section>
                         )}
-                        {currentView === 'groupView' && selectedGroup && (
+                        {!isCreatingGroup && expenseId === undefined && selectedGroup && (
                             <GroupView
                                 selectedGroup={selectedGroup}
                                 members={members}
@@ -210,47 +209,33 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                     navigate(`/groups/${selectedGroup.id}/expenses/new`, { state: { expenseCreationModal: true } });
                                 }}
                                 onAddExpenseButtonMount={(button) => { addExpenseButtonRef.current = button; }}
-                                onSelectExpense={(expense) => {
-                                    setSelectedExpense(expense);
-                                    setCurrentView('expenseView');
-                                }}
                                 onMemberAdded={() => setMemberRefreshKey((key) => key + 1)}
                                 expenseRefreshKey={expenseRefreshKey}
                             />
                         )}
-                        {currentView === 'createGroup' && (
+                        {isCreatingGroup && (
                             <GroupForm
-                                onSwitchToView={() => setCurrentView('groupView')}
+                                onSwitchToView={handleGoHome}
                                 onGroupCreated={() => {
-                                    setCurrentView('groupView');
+                                    setIsCreatingGroup(false);
                                     void fetchGroups();
                                 }}
                             />
                         )}
-                        {currentView === 'editExpense' && selectedGroup && selectedExpense && (
-                            <ExpenseForm
-                                groupId={selectedGroup.id}
-                                baseCurrency={selectedGroup.baseCurrency}
-                                members={members}
-                                membersError={membersError}
-                                expense={selectedExpense}
-                                onExpenseCreated={(updatedExpense) => {
-                                    if (updatedExpense) setSelectedExpense(updatedExpense);
-                                    setCurrentView('expenseView');
-                                }}
-                            />
-                        )}
-                        {currentView === 'expenseView' && selectedGroup && (
+                        {!isCreatingGroup && expenseId !== undefined && selectedGroup && (
                             <ExpenseView
+                                key={`${selectedGroup.id}:${expenseId}`}
                                 selectedGroup={selectedGroup}
-                                selectedExpense={selectedExpense}
+                                expenseId={expenseId}
                                 members={members}
                                 membersError={membersError}
-                                onOpenExpenseEdit={(expense) => {
-                                    setSelectedExpense(expense);
-                                    setCurrentView('editExpense');
+                                onBackToList={() => {
+                                    if (location.state?.fromGroup === true) {
+                                        navigate(-1);
+                                    } else {
+                                        navigate(`/groups/${selectedGroup.id}`, { replace: true });
+                                    }
                                 }}
-                                onBackToList={handleGoHome}
                             />
                         )}
                     </>
@@ -270,7 +255,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     }}
                     onCreateGroup={() => {
                         closeExpenseModal();
-                        setCurrentView('createGroup');
+                        setIsCreatingGroup(true);
                     }}
                     onReturnFocus={() => (modalReturnFocusRef.current ?? addExpenseButtonRef.current)?.focus()}
                 />

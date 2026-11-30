@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api, { type Expense } from '../api';
 import ErrorNotif from './ErrorNotif';
+import ExpenseForm from './ExpenseForm';
 
 interface Member {
     id: number;
@@ -8,45 +9,60 @@ interface Member {
 }
 
 interface ExpenseViewProps {
-    selectedGroup: { id: number; name: string } | null;
-    selectedExpense: Expense | null;
+    selectedGroup: { id: number; name: string; baseCurrency: string };
+    expenseId: string;
     members: Member[] | null;
     membersError?: string;
-    onOpenExpenseEdit: (expense: Expense) => void;
     onBackToList: () => void;
 }
 
-function ExpenseView({ selectedGroup, selectedExpense, members, membersError, onOpenExpenseEdit, onBackToList }: ExpenseViewProps) {
+function ExpenseView({ selectedGroup, expenseId, members, membersError, onBackToList }: ExpenseViewProps) {
+    const { id: groupId, name, baseCurrency } = selectedGroup;
     const [expense, setExpense] = useState<Expense | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
+    const [isEditing, setIsEditing] = useState(false);
 
     useEffect(() => {
-        if (!selectedExpense) {
-            setExpense(null);
-            return;
-        }
-        let active = true;
-        setExpense(null);
-        setErrorMessage('');
-        api.get<Expense>(`/api/expenses/${selectedExpense.id}`)
-            .then((response) => {
-                if (active) setExpense(response.data);
-            })
-            .catch(() => {
-                if (active) setErrorMessage('Unable to load expense details. Please try again.');
+        const controller = new AbortController();
+        api.get<Expense>(`/api/expenses/${encodeURIComponent(expenseId)}`, { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                if (data.groupId === groupId) {
+                    setExpense(data);
+                } else {
+                    setErrorMessage('Expense not found in this group.');
+                }
+            }, () => {
+                if (!controller.signal.aborted) setErrorMessage('Unable to load expense details. Please try again.');
             });
-        return () => { active = false; };
-    }, [selectedExpense?.id]);
+        return () => controller.abort();
+    }, [expenseId, groupId]);
+
+    if (isEditing && expense) {
+        return (
+            <ExpenseForm
+                groupId={groupId}
+                baseCurrency={baseCurrency}
+                members={members}
+                membersError={membersError}
+                expense={expense}
+                onExpenseCreated={(updatedExpense) => {
+                    if (updatedExpense) setExpense(updatedExpense);
+                    setIsEditing(false);
+                }}
+            />
+        );
+    }
 
     return (
         <div className="zeroed-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto">
-            <h1 className="h2 text-center text-break mb-3 mb-md-4">{selectedGroup?.name}</h1>
+            <h1 className="h2 text-center text-break mb-3 mb-md-4">{name}</h1>
 
             <div className="d-flex flex-column flex-sm-row gap-2 mb-3">
                 <button
                     type="button"
                     className="btn btn-outline-light touch-target-btn flex-sm-fill"
-                    onClick={() => expense && onOpenExpenseEdit(expense)}
+                    onClick={() => setIsEditing(true)}
                     disabled={!expense}
                 >
                     Edit Expense
@@ -61,7 +77,7 @@ function ExpenseView({ selectedGroup, selectedExpense, members, membersError, on
             </div>
 
             {errorMessage && <ErrorNotif message={errorMessage} />}
-            {!expense && selectedExpense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
+            {!expense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
             {expense ? (
                 <div className="zeroed-subcard text-white p-3 p-md-4">
                     <h3 className="mb-2 text-break">{expense.description}</h3>
@@ -89,8 +105,6 @@ function ExpenseView({ selectedGroup, selectedExpense, members, membersError, on
                         </ul>
                     )}
                 </div>
-            ) : !selectedExpense ? (
-                <div className="text-center p-4 text-white-50">No expense selected</div>
             ) : null}
         </div>
     );
