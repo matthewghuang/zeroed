@@ -31,18 +31,18 @@ const roommatesMembers = [
   { id: 12, email: "charlie@example.com" },
 ];
 
-function renderGroupRoute(initialPath: string, viewportWidth: number) {
+function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Group[] = sampleGroups) {
   mockViewportWidth(viewportWidth);
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
       <Routes>
         <Route
           path="/groups/:groupId/*"
-          element={<GroupPage groups={sampleGroups} onGroupsLoaded={vi.fn()} />}
+          element={<GroupPage groups={groups} onGroupsLoaded={vi.fn()} />}
         />
         <Route
           path="/groups"
-          element={<GroupPage groups={sampleGroups} onGroupsLoaded={vi.fn()} />}
+          element={<GroupPage groups={groups} onGroupsLoaded={vi.fn()} />}
         />
       </Routes>
     </MemoryRouter>,
@@ -112,16 +112,45 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByRole("heading", { name: "Groups" })).toBeInTheDocument();
   });
 
-  it("renders groups only in main content without a sidebar or bottom navigation on desktop", async () => {
+  it("renders each group in its own card without a sidebar or bottom navigation on desktop", async () => {
+    const user = userEvent.setup();
     renderGroupRoute("/groups", 1280);
 
     const main = screen.getByRole("main");
-    expect(await within(main).findByRole("heading", { name: "Groups" })).toBeInTheDocument();
-    expect(within(main).getByRole("link", { name: /Road Trip/ })).toBeInTheDocument();
-    expect(within(main).getByRole("link", { name: /Roommates/ })).toBeInTheDocument();
+    expect(await within(main).findByRole("heading", { level: 1, name: "Groups" })).toBeInTheDocument();
+
+    const cards = within(main).getAllByRole("article");
+    expect(cards).toHaveLength(2);
+
+    const roadTripLink = within(cards[0]).getByRole("link", { name: /Road Trip/ });
+    expect(roadTripLink).toHaveAttribute("href", "/groups/1");
+    expect(within(roadTripLink).getByRole("heading", { level: 2, name: "Road Trip" })).toBeInTheDocument();
+    expect(within(roadTripLink).getByText("CAD")).toBeInTheDocument();
+
+    const roommatesLink = within(cards[1]).getByRole("link", { name: /Roommates/ });
+    expect(roommatesLink).toHaveAttribute("href", "/groups/2");
+    expect(within(roommatesLink).getByRole("heading", { level: 2, name: "Roommates" })).toBeInTheDocument();
+    expect(within(roommatesLink).getByText("USD")).toBeInTheDocument();
+
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Groups navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+
+    await user.click(roadTripLink);
+    expect(await within(main).findByRole("heading", { level: 1, name: "Road Trip" })).toBeInTheDocument();
+  });
+
+  it("renders an empty state card when the user has no groups", async () => {
+    const user = userEvent.setup();
+    mockedApi.get.mockResolvedValueOnce({ data: [] });
+    renderGroupRoute("/groups", 1280, []);
+
+    const main = screen.getByRole("main");
+    expect(await within(main).findByText("No groups yet. Create a group to get started.")).toBeInTheDocument();
+    expect(within(main).queryAllByRole("article")).toHaveLength(0);
+
+    await user.click(within(main).getByRole("button", { name: "Create Group" }));
+    expect(within(main).getByRole("heading", { level: 1, name: "Create Group" })).toBeInTheDocument();
   });
 
   it("allows signing out from the header when viewing a group on desktop", async () => {

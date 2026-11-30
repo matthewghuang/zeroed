@@ -149,8 +149,8 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                 ) : (
                     <>
                         {currentView === 'groupView' && groupId === undefined && (
-                            <section className="zeroed-card card border border-secondary text-white shadow-lg p-3 p-md-4">
-                                <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-2 mb-3">
+                            <section className="groups-overview text-white">
+                                <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-sm-between gap-3 mb-4">
                                     <h1 className="h2 mb-0">Groups</h1>
                                     <button
                                         type="button"
@@ -161,18 +161,28 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                     </button>
                                 </div>
                                 {groups?.length === 0 ? (
-                                    <p className="mb-0">No groups yet. Create a group to get started.</p>
+                                    <div className="zeroed-card card border border-secondary text-white shadow-lg p-4 text-center mx-auto">
+                                        <p className="mb-0">No groups yet. Create a group to get started.</p>
+                                    </div>
                                 ) : (
-                                    <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
+                                    <ul aria-label="Groups" className="groups-grid list-unstyled mb-0">
                                         {groups?.map((group) => (
                                             <li key={group.id}>
-                                                <Link
-                                                    className="zeroed-subcard d-flex align-items-center justify-content-between text-white text-decoration-none px-3 py-2 touch-target-btn"
-                                                    to={`/groups/${group.id}`}
-                                                >
-                                                    <span className="text-break fw-medium">{group.name}</span>
-                                                    <span className="badge text-bg-secondary ms-2 flex-shrink-0">{group.baseCurrency}</span>
-                                                </Link>
+                                                <article className="h-100">
+                                                    <Link
+                                                        className="group-card text-white text-decoration-none shadow-lg"
+                                                        to={`/groups/${group.id}`}
+                                                    >
+                                                        <div className="d-flex align-items-start justify-content-between gap-3">
+                                                            <h2 className="h4 group-card-title text-break mb-0">{group.name}</h2>
+                                                            <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
+                                                        </div>
+                                                        <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-4 pt-3">
+                                                            <span>View expenses &amp; balances</span>
+                                                            <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
+                                                        </div>
+                                                    </Link>
+                                                </article>
                                             </li>
                                         ))}
                                     </ul>

@@ -175,6 +175,83 @@ textarea:focus-visible,
   border-radius: 0.5rem;
 }
 
+/* Groups home grid */
+.groups-overview {
+  width: 100%;
+  max-width: 1040px;
+}
+
+.groups-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 1.25rem;
+}
+
+.group-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  min-height: 168px;
+  padding: 1.5rem;
+  color: #ffffff;
+  background-color: var(--zeroed-surface);
+  border: 1px solid var(--zeroed-border);
+  border-radius: 0.75rem;
+  transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.group-card:hover,
+.group-card:focus-visible {
+  color: #ffffff;
+  background-color: var(--zeroed-surface-active);
+  border-color: var(--zeroed-focus);
+  transform: translateY(-2px);
+}
+
+.group-card-title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.group-card-currency {
+  background-color: var(--zeroed-surface-dark);
+  border: 1px solid var(--zeroed-border);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.4em 0.65em;
+}
+
+.group-card-footer {
+  border-top: 1px solid rgb(255 255 255 / 12%);
+}
+
+.group-card-arrow {
+  font-size: 1rem;
+  transition: transform 0.15s ease;
+}
+
+.group-card:hover .group-card-arrow,
+.group-card:focus-visible .group-card-arrow {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-card,
+  .group-card-arrow {
+    transition: none;
+  }
+
+  .group-card:hover,
+  .group-card:focus-visible,
+  .group-card:hover .group-card-arrow,
+  .group-card:focus-visible .group-card-arrow {
+    transform: none;
+  }
+}
+
 .expense-list-item {
   background-color: var(--zeroed-surface-dark);
   border: 1px solid var(--zeroed-border);
