@@ -27,7 +27,7 @@ function SettlementList({ transfers, label, currencyCode, currentUserEmail, acti
                     className="zeroed-subcard d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 text-white"
                 >
                     <span className="text-break">
-                        {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'pay' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
+                        {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'owe' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
                     </span>
                     <div className="d-flex align-items-center gap-2">
                         <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>

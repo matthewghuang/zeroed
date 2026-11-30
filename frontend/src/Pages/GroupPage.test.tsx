@@ -192,7 +192,7 @@ describe("GroupPage responsive layout", () => {
 
     const settlements = await screen.findByRole("region", { name: "Suggested settlements" });
     const pay = await within(settlements).findByRole("button", { name: "Pay bob@example.com" });
-    expect(within(settlements).getByText("You pay bob@example.com")).toBeVisible();
+    expect(within(settlements).getByText("You owe bob@example.com")).toBeVisible();
     const ledger = await screen.findByRole("list", { name: "Transactions" });
     expect(await within(ledger).findByText("bob@example.com paid You")).toBeVisible();
     await user.click(pay);
