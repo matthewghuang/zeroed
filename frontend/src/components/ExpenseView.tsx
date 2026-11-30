@@ -10,12 +10,13 @@ interface Member {
 interface ExpenseViewProps {
     selectedGroup: { id: number; name: string } | null;
     selectedExpense: Expense | null;
-    members: Member[];
+    members: Member[] | null;
+    membersError?: string;
     onOpenExpenseEdit: (expense: Expense) => void;
     onBackToList: () => void;
 }
 
-function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdit, onBackToList }: ExpenseViewProps) {
+function ExpenseView({ selectedGroup, selectedExpense, members, membersError, onOpenExpenseEdit, onBackToList }: ExpenseViewProps) {
     const [expense, setExpense] = useState<Expense | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
 
@@ -36,11 +37,6 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
             });
         return () => { active = false; };
     }, [selectedExpense?.id]);
-
-    const getMemberEmail = (userId: number) => {
-        const member = members.find(m => m.id === userId);
-        return member ? member.email : "Unknown Member";
-    };
 
     return (
         <div className="zeroed-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto">
@@ -78,14 +74,20 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
                         Paid by: <span>{expense.paidBy.email}</span> on {expense.date}
                     </p>
                     <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
-                    <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
-                        {expense.splits?.map((split) => (
-                            <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
-                                <span className="text-break">{getMemberEmail(split.userId)}</span>
-                                <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
-                            </li>
-                        ))}
-                    </ul>
+                    {membersError ? (
+                        <ErrorNotif message={membersError} />
+                    ) : members === null ? (
+                        <p className="text-white-50" role="status">Loading group members…</p>
+                    ) : (
+                        <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
+                            {expense.splits?.map((split) => (
+                                <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
+                                    <span className="text-break">{members.find((member) => member.id === split.userId)?.email ?? 'Unknown Member'}</span>
+                                    <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             ) : !selectedExpense ? (
                 <div className="text-center p-4 text-white-50">No expense selected</div>

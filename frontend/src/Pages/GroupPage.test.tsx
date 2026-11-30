@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import api from "../api";
+import api, { type Expense } from "../api";
 import GroupPage, { type Group } from "./GroupPage";
 import { mockViewportWidth } from "../test/setup";
 
@@ -31,6 +31,17 @@ const roommatesMembers = [
   { id: 12, email: "charlie@example.com" },
 ];
 
+const latestExpense: Expense = {
+  id: 21, description: "Train tickets", date: "2026-11-29",
+  amount: "60.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "60.00",
+  exchangeRate: "1.00", rateDate: "2026-11-29", paidBy: roadTripMembers[1],
+  splits: [{ userId: 10, amount: "30.00" }, { userId: 11, amount: "30.00" }],
+};
+const roadTripExpenses = [
+  latestExpense,
+  { ...latestExpense, id: 22, description: "Hotel deposit", date: "2026-11-27" },
+];
+
 function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Group[] = sampleGroups) {
   mockViewportWidth(viewportWidth);
   return render(
@@ -57,6 +68,8 @@ describe("GroupPage responsive layout", () => {
       if (url === "/api/groups") return { data: sampleGroups };
       if (url === "/api/groups/1/members") return { data: roadTripMembers };
       if (url === "/api/groups/2/members") return { data: roommatesMembers };
+      if (url === "/api/groups/1/expenses") return { data: roadTripExpenses };
+      if (url === "/api/expenses/21") return { data: latestExpense };
       if (url.endsWith("/balances")) {
         return { data: { groupId: 1, members: roadTripMembers, currencies: [], generatedAt: "2026-11-29T00:00:00Z" } };
       }
@@ -202,6 +215,60 @@ describe("GroupPage responsive layout", () => {
     expect(await within(main).findByRole("heading", { level: 1, name: "Road Trip" })).toBeInTheDocument();
   });
 
+  it("opens the newest-first ledger without waiting for members and returns to it from an expense", async () => {
+    const user = userEvent.setup();
+    let resolveMembers!: (response: { data: typeof roadTripMembers }) => void;
+    const membersResponse = new Promise((resolve) => { resolveMembers = resolve; });
+    const get = mockedApi.get.getMockImplementation()!;
+    mockedApi.get.mockImplementation((url) =>
+      url === "/api/groups/1/members" ? membersResponse : get(url),
+    );
+    renderGroupRoute("/groups", 1280);
+
+    await user.click(await screen.findByRole("link", { name: /Road Trip/ }));
+    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    const [latest, older] = within(ledger).getAllByRole("listitem");
+    expect(latest).toHaveTextContent("Train tickets");
+    expect(older).toHaveTextContent("Hotel deposit");
+    const members = screen.getByRole("complementary", { name: "Members" });
+    expect(within(members).getByRole("status")).toHaveTextContent("Loading group members");
+
+    resolveMembers({ data: roadTripMembers });
+    expect(await within(members).findByText("bob@example.com")).toBeVisible();
+    await user.click(within(latest).getByRole("button", { name: /Train tickets/ }));
+    expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("list", { name: "Expenses" })).toBeVisible();
+  });
+
+  it("adds a new expense to the top of the open ledger after saving", async () => {
+    const user = userEvent.setup();
+    const newExpense = { ...latestExpense, id: 23, description: "Dinner", date: "2026-11-30" };
+    let expenses = roadTripExpenses;
+    const get = mockedApi.get.getMockImplementation()!;
+    mockedApi.get.mockImplementation(async (url) =>
+      url === "/api/groups/1/expenses" ? { data: expenses } : get(url),
+    );
+    mockedApi.post.mockImplementation(async (url) => {
+      if (url === "/api/groups/1/expenses") expenses = [newExpense, ...expenses];
+      return { data: newExpense };
+    });
+    renderGroupRoute("/groups/1", 1280);
+
+    const ledger = await screen.findByRole("list", { name: "Expenses" });
+    await user.click(within(screen.getByRole("main")).getByRole("button", { name: "Add Expense" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Add expense" }));
+    await dialog.findByRole("option", { name: "alice@example.com" });
+    await user.type(dialog.getByRole("textbox", { name: "Description:" }), "Dinner");
+    await user.type(dialog.getByRole("spinbutton", { name: "Amount (CAD):" }), "60");
+    await dialog.findByText("60.00 CAD");
+    await user.click(dialog.getByRole("button", { name: "Create Expense" }));
+
+    await within(ledger).findByRole("button", { name: /Dinner/ });
+    expect(within(ledger).getAllByRole("listitem")[0]).toHaveTextContent("Dinner");
+    expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument();
+  });
+
   it("renders an empty state card when the user has no groups", async () => {
     const user = userEvent.setup();
     mockedApi.get.mockResolvedValueOnce({ data: [] });
@@ -248,7 +315,6 @@ describe("GroupPage responsive layout", () => {
     renderGroupRoute("/groups/1", 1280);
 
     expect(await screen.findByRole("heading", { name: "Road Trip" })).toBeInTheDocument();
-    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
 
     const banner = screen.getByRole("banner");
     await user.click(within(banner).getByRole("button", { name: "Logout" }));

@@ -68,13 +68,13 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
 
     return (
         <section className="border-top border-secondary mt-4 pt-3" aria-labelledby="group-balance-heading">
-            <h4 id="group-balance-heading" className="border-bottom border-secondary pb-2 mb-3">Balances ({baseCurrency})</h4>
+            <h2 id="group-balance-heading" className="h5 border-bottom border-secondary pb-2 mb-3">Balances ({baseCurrency})</h2>
             {error ? (
                 <p className="alert alert-danger">Failed to load group balances.</p>
             ) : balance === null ? (
                 <p className="text-white-50" role="status">Loading balances…</p>
             ) : balance.currencies.length === 0 ? (
-                <p className="text-white-50">No expenses recorded yet.</p>
+                <p className="text-white-50">No balances yet.</p>
             ) : (
                 <div className="d-flex flex-column gap-3">
                     {balance.currencies.filter((section) => section.currency === baseCurrency).map((currency) => (
@@ -134,7 +134,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey }: GroupBalanceProps) 
                                 })}
                             </ul>
 
-                            <h5 className="h6 mb-2">Suggested transfers</h5>
+                            <h3 className="h6 mb-2">Suggested transfers</h3>
                             {currency.transfers.length === 0 ? (
                                 <p className="text-white-50 mb-0">Everyone is settled.</p>
                             ) : (

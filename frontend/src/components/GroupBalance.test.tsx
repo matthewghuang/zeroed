@@ -41,7 +41,7 @@ const balanceResponse = {
 describe("GroupBalance and GroupView mobile layout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedApi.get.mockResolvedValue({ data: balanceResponse });
+    mockedApi.get.mockImplementation(async (url) => ({ data: url.endsWith("/balances") ? balanceResponse : [] }));
   });
 
   it("renders stacked mobile balance cards and a desktop balance table with transfers", async () => {
@@ -69,15 +69,15 @@ describe("GroupBalance and GroupView mobile layout", () => {
         members={balanceResponse.members}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
-        onOpenExpenseList={vi.fn()}
+        onSelectExpense={vi.fn()}
         onMemberAdded={vi.fn()}
-        balanceRefreshKey={0}
+        expenseRefreshKey={0}
       />,
     );
 
-    expect(screen.getByLabelText("Member email")).toBeInTheDocument();
+    const members = screen.getByRole("complementary", { name: "Members" });
+    expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View Expenses" })).toBeInTheDocument();
     expect(await screen.findByRole("list", { name: "Member balances" })).toBeInTheDocument();
   });
 });

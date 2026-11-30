@@ -344,11 +344,11 @@ textarea:focus-visible,
 
 .expense-list-button {
   min-height: 44px;
-  color: #ffffff;
-}
-
-.expense-list-button:hover {
-  background-color: rgb(255 255 255 / 6%);
+  --bs-btn-color: #ffffff;
+  --bs-btn-hover-color: var(--bs-btn-color);
+  --bs-btn-hover-bg: rgb(255 255 255 / 6%);
+  --bs-btn-active-color: var(--bs-btn-color);
+  --bs-btn-active-bg: var(--bs-btn-hover-bg);
 }
 
 .expense-amount-fields {
@@ -438,6 +438,10 @@ textarea:focus-visible,
 }
 
 @media (min-width: 768px) {
+  .group-detail-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
   .app-shell {
     height: 100vh;
     overflow: hidden;
