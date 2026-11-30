@@ -21,16 +21,20 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.zeroed.app.dto.CreateExpenseRequest;
+import com.zeroed.app.dto.CreatePaymentRequest;
 import com.zeroed.app.dto.ExpenseResponse;
 import com.zeroed.app.dto.UpdateExpenseRequest;
 import com.zeroed.app.dto.ConversionQuote;
 import com.zeroed.app.dto.ConversionQuoteRequest;
 import com.zeroed.app.exceptions.ExpenseRequestException;
 import com.zeroed.app.dto.GroupBalanceResponse;
+import com.zeroed.app.dto.GroupTransactionResponse;
+import com.zeroed.app.dto.PaymentResponse;
 import com.zeroed.app.models.User;
 import com.zeroed.app.repositories.UserRepository;
 import com.zeroed.app.services.BalanceService;
 import com.zeroed.app.services.ExpenseService;
+import com.zeroed.app.services.PaymentService;
 
 import tools.jackson.databind.JsonNode;
 
@@ -38,10 +42,12 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api")
 public class ExpenseController {
     private final ExpenseService expenses;
+    private final PaymentService payments;
     private final BalanceService balances;
     private final UserRepository users;
-    public ExpenseController(ExpenseService expenses, BalanceService balances, UserRepository users) {
+    public ExpenseController(ExpenseService expenses, PaymentService payments, BalanceService balances, UserRepository users) {
         this.expenses = expenses;
+        this.payments = payments;
         this.balances = balances;
         this.users = users;
     }
@@ -87,6 +93,31 @@ public class ExpenseController {
         var requester = authenticatedUser(authentication);
         if (requester == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         return ResponseEntity.ok(balances.getBalances(groupId, requester));
+    }
+
+    @PostMapping("/groups/{groupId}/payments")
+    public ResponseEntity<PaymentResponse> createPayment(@PathVariable Long groupId, @RequestBody JsonNode body,
+                                                         Authentication authentication) {
+        var sender = authenticatedUser(authentication);
+        if (sender == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        PaymentResponse payment = payments.createPayment(groupId, CreatePaymentRequest.from(body), sender);
+        return ResponseEntity.created(URI.create("/api/groups/" + groupId + "/payments/" + payment.id())).body(payment);
+    }
+
+    @GetMapping("/groups/{groupId}/payments/{paymentId}")
+    public ResponseEntity<PaymentResponse> getPayment(@PathVariable Long groupId, @PathVariable Long paymentId,
+                                                      Authentication authentication) {
+        var requester = authenticatedUser(authentication);
+        if (requester == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(payments.getPayment(groupId, paymentId, requester));
+    }
+
+    @GetMapping("/groups/{groupId}/transactions")
+    public ResponseEntity<List<GroupTransactionResponse>> listTransactions(@PathVariable Long groupId,
+                                                                          Authentication authentication) {
+        var requester = authenticatedUser(authentication);
+        if (requester == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        return ResponseEntity.ok(payments.listTransactions(groupId, requester));
     }
 
     @GetMapping("/expenses/{expenseId}")

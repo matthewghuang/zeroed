@@ -6,13 +6,14 @@ This document explains the first-pass relational data model for Zeroed: user acc
 
 ## Overview
 
-The application data model has five core tables:
+The application data model has six core tables:
 
 - `users` stores account identity and the password hash.
 - `groups` stores each expense-sharing group.
 - `group_memberships` connects users to groups and records when each membership began.
 - `expenses` stores details about expenses
 - `expense_splits` stores relational information between users and expenses
+- `payments` stores settlement transfers separately from expenses.
 
 A user can belong to many groups, and a group can contain many users. This is a **many-to-many relationship**, represented by the `group_memberships` join table.
 
@@ -78,7 +79,20 @@ Editing is restricted to the creator while they remain a group member. It update
 
 Amount-only edits reuse the locked rate and date; changing the original currency obtains a new latest reference rate. Description, date, payer, and participant edits do not refresh rates. Provider failures roll back the entire mutation.
 
-Deletion is creator-only and permanent: the expense and its splits are removed atomically, without modifying other expenses. Concurrent edits/deletions lock the expense row. Balances are not stored; the surviving expense credits and split debits are their authoritative inputs.
+Deletion is creator-only and permanent: the expense and its splits are removed atomically, without modifying other expenses or payments. Concurrent edits and deletions lock the expense row.
+
+### `payments`
+
+- `id` — primary key.
+- `group_id` — owning group and lookup index. Deleting the group deletes its payments.
+- `sender_user_id` / `recipient_user_id` — distinct users who must be current group members at recording time. The session determines the sender. Leaving a group does not change historical payments.
+- `amount_minor`, `currency`, `currency_exponent` — original amount in positive ISO 4217 minor units.
+- `converted_amount_minor`, `exchange_rate`, `rate_date` — positive converted amount and the reference rate and date locked at recording time.
+- `payment_date` — calendar date supplied by the sender.
+- `note` — optional trimmed text, at most 200 characters.
+- `created_at` — recording timestamp at microsecond precision.
+
+A payment credits the sender and debits the recipient by the same converted amount. It does not change expense totals or create expense splits.
 
 ### Explanation of ISO 4217
 

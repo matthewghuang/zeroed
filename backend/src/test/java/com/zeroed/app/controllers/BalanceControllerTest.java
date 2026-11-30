@@ -198,6 +198,100 @@ class BalanceControllerTest {
     }
 
     @Test
+    void recordsPartialAndFullPaymentsWithoutCountingThemAsExpenses() throws Exception {
+        JsonNode expense = createExpense(group, "CAD", "10.00", people[1], people[0]);
+        assertEquals("10.00", balances(client, group).at("/currencies/0/transfers/0/amount").asString());
+
+        var partial = mutate(client, "POST", paymentPath(),
+                paymentRequest(people[1], "2.00", "CAD").put("note", "  first payment  ").toString());
+        assertEquals(201, partial.statusCode(), partial.body());
+        JsonNode first = json.readTree(partial.body());
+        assertEquals(people[0].getId().longValue(), first.at("/sender/id").longValue());
+        assertEquals(people[1].getId().longValue(), first.at("/recipient/id").longValue());
+        assertEquals("first payment", first.get("note").asString());
+
+        JsonNode remaining = balances(client, group).at("/currencies/0");
+        assertEquals("-8.00", remaining.at("/members/0/net").asString());
+        assertEquals("8.00", remaining.at("/members/1/net").asString());
+        assertEquals("8.00", remaining.at("/transfers/0/amount").asString());
+
+        var full = mutate(client, "POST", paymentPath(),
+                paymentRequest(people[1], "5.00", "EUR").put("date", "2030-01-03").toString());
+        assertEquals(201, full.statusCode(), full.body());
+        JsonNode second = json.readTree(full.body());
+        assertEquals("5.00", second.get("amount").asString());
+        assertEquals("EUR", second.get("currency").asString());
+        assertEquals("8.00", second.get("convertedAmount").asString());
+        assertEquals("CAD", second.get("baseCurrency").asString());
+        assertEquals("2030-01-03", second.get("date").asString());
+        assertTrue(second.get("note").isNull());
+
+        HttpClient newSession = signedIn(people[1]);
+        var persisted = get(newSession, full.headers().firstValue("Location").orElseThrow());
+        assertEquals(200, persisted.statusCode(), persisted.body());
+        assertEquals(second, json.readTree(persisted.body()));
+        assertEquals(404, get(signedIn(people[5]), full.headers().firstValue("Location").orElseThrow()).statusCode());
+
+        JsonNode settled = balances(newSession, group).at("/currencies/0");
+        assertTrue(settled.get("transfers").isEmpty());
+        assertEquals("0.00", settled.at("/members/0/net").asString());
+        assertEquals("0.00", settled.at("/members/1/net").asString());
+        assertEquals("10.00", settled.at("/members/0/owed").asString());
+        assertEquals("10.00", settled.at("/members/1/paid").asString());
+        assertEquals(json.createArrayNode().add(expense), json.readTree(get(newSession, expensePath(group)).body()));
+
+        var history = get(newSession, transactionsPath());
+        assertEquals(200, history.statusCode(), history.body());
+        JsonNode entries = json.readTree(history.body());
+        assertEquals(3, entries.size());
+        assertEquals("payment", entries.at("/0/type").asString());
+        assertEquals(second, entries.at("/0/payment"));
+        assertEquals("payment", entries.at("/1/type").asString());
+        assertEquals(first, entries.at("/1/payment"));
+        assertEquals("expense", entries.at("/2/type").asString());
+        assertEquals(expense, entries.at("/2/expense"));
+    }
+
+    @Test
+    void rejectsInvalidPaymentsAndProtectsGroupHistory() throws Exception {
+        String valid = paymentRequest(people[1], "1.00", "CAD").toString();
+        assertEquals(401, mutate(newClient(), "POST", paymentPath(), valid).statusCode());
+        assertEquals(401, get(newClient(), transactionsPath()).statusCode());
+        HttpClient outsider = signedIn(people[5]);
+        assertEquals(404, mutate(outsider, "POST", paymentPath(), valid).statusCode());
+        assertEquals(404, get(outsider, transactionsPath()).statusCode());
+        var noCsrf = client.send(HttpRequest.newBuilder(uri(paymentPath())).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(valid)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, noCsrf.statusCode());
+
+        assertInvalidPayment("recipientUserId", paymentRequest(people[0], "1.00", "CAD"));
+        assertInvalidPayment("recipientUserId", paymentRequest(people[5], "1.00", "CAD"));
+        assertInvalidPayment("recipientUserId", paymentRequest(people[1], "1.00", "CAD").remove(List.of("recipientUserId")));
+        for (String amount : List.of("0.00", "-1.00", "1.001", "1e2", "100000000000000000.00")) {
+            assertInvalidPayment("amount", paymentRequest(people[1], amount, "CAD"));
+        }
+        assertInvalidPayment("amount", paymentRequest(people[1], "1.00", "CAD").put("amount", 1.00));
+        assertInvalidPayment("amount", paymentRequest(people[1], "0.01", "BWP"));
+        assertInvalidPayment("currency", paymentRequest(people[1], "1.00", "ZZZ"));
+        assertInvalidPayment("date", paymentRequest(people[1], "1.00", "CAD").put("date", "2030-02-30"));
+        assertInvalidPayment("note", paymentRequest(people[1], "1.00", "CAD").put("note", "a".repeat(201)));
+        assertInvalidPayment("senderUserId", paymentRequest(people[1], "1.00", "CAD").put("senderUserId", people[2].getId()));
+        assertTrue(json.readTree(get(client, transactionsPath()).body()).isEmpty());
+        assertTrue(balances(client, group).at("/currencies/0/transfers").isEmpty());
+    }
+
+    private void assertInvalidPayment(String field, JsonNode request) throws Exception {
+        var response = mutate(client, "POST", paymentPath(), request.toString());
+        assertEquals(400, response.statusCode(), response.body());
+        assertTrue(json.readTree(response.body()).get("fields").has(field), response.body());
+    }
+
+    private ObjectNode paymentRequest(User recipient, String amount, String currency) {
+        return json.createObjectNode().put("recipientUserId", recipient.getId())
+                .put("amount", amount).put("currency", currency).put("date", "2030-01-02");
+    }
+
+    @Test
     void enforcesMembershipWithoutAdminBypassAndDoesNotRequireCsrfForGet() throws Exception {
         HttpClient anonymous = newClient();
         assertEquals(401, get(anonymous, balancePath(group)).statusCode());
@@ -304,6 +398,8 @@ class BalanceControllerTest {
 
     private String balancePath(Group target) { return "/api/groups/" + target.getId() + "/balances"; }
     private String expensePath(Group target) { return "/api/groups/" + target.getId() + "/expenses"; }
+    private String paymentPath() { return "/api/groups/" + group.getId() + "/payments"; }
+    private String transactionsPath() { return "/api/groups/" + group.getId() + "/transactions"; }
     private URI uri(String path) { return URI.create("http://localhost:" + port + path); }
 
     private HttpClient newClient() {

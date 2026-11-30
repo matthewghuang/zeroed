@@ -35,9 +35,13 @@ final class ExpenseRequestValidation {
     private ExpenseRequestValidation() {}
 
     static Map<String, String> supportedFields(JsonNode body) {
+        return supportedFields(body, FIELDS);
+    }
+
+    static Map<String, String> supportedFields(JsonNode body, Set<String> fields) {
         Map<String, String> errors = new LinkedHashMap<>();
         for (String field : body.propertyNames()) {
-            if (!FIELDS.contains(field)) errors.put(field, "is not a supported field");
+            if (!fields.contains(field)) errors.put(field, "is not a supported field");
         }
         if (!errors.isEmpty()) throw new ExpenseRequestException("unsupported_field", errors);
         return errors;
@@ -133,7 +137,7 @@ final class ExpenseRequestValidation {
         return node != null && node.isString() ? node.asString() : null;
     }
 
-    private static Long userId(JsonNode node) {
+    static Long userId(JsonNode node) {
         return node != null && node.isIntegralNumber() && node.canConvertToLong() ? node.longValue() : null;
     }
 }

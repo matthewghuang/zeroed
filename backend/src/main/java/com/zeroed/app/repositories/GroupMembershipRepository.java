@@ -1,6 +1,7 @@
 package com.zeroed.app.repositories;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -18,4 +19,7 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
 
     @Query("select membership.user from GroupMembership membership where membership.group.id = :groupId")
     List<User> findMembersByGroupId(@Param("groupId") Long groupId);
+
+    @Query("select membership.user from GroupMembership membership where membership.id = :id")
+    Optional<User> findMember(@Param("id") GroupMembershipId id);
 }

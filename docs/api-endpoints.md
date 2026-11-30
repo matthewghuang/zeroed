@@ -323,15 +323,71 @@ Error behavior:
 - `404 Not Found` — expense does not exist, is already deleted, or the caller is not a member of its group.
 - `500 Internal Server Error` — persistence failure.
 
+## Settlement payments
+
+### `POST /api/groups/{groupId}/payments`
+
+Records a payment that the signed-in group member made to another current member. The server derives the sender from the session and does not move money.
+
+```json
+{
+  "recipientUserId": 57,
+  "amount": "12.50",
+  "currency": "CAD",
+  "date": "2026-11-15",
+  "note": "First installment"
+}
+```
+
+- `recipientUserId`: required positive integer. The sender cannot select themselves.
+- `amount`: required positive decimal string, with at most the currency's allowed fractional digits. Both the original and converted amounts must fit in signed 64-bit minor units. A payment that rounds to zero in the group base currency is invalid.
+- `currency`: required supported uppercase ISO 4217 code.
+- `date`: required calendar date (`YYYY-MM-DD`).
+- `note`: optional string, trimmed to at most 200 characters; blank or `null` is stored as `null`.
+
+The server locks the latest reference rate at recording time and rounds the converted amount once to group base-currency minor units. The payment date is used for display and history order, not rate lookup. The server records actual transfers even if they differ from a suggestion. Recording more than a member owes can reverse the direction of their balance.
+
+Returns `201 Created` with a `Location` header and the saved payment:
+
+```json
+{
+  "id": 8,
+  "groupId": 7,
+  "sender": { "id": 42, "email": "alex@example.com" },
+  "recipient": { "id": 57, "email": "sam@example.com" },
+  "amount": "12.50",
+  "currency": "CAD",
+  "baseCurrency": "CAD",
+  "convertedAmount": "12.50",
+  "exchangeRate": "1",
+  "rateDate": "2026-11-15",
+  "date": "2026-11-15",
+  "note": "First installment",
+  "createdAt": "2026-11-15T09:00:00Z"
+}
+```
+
+Errors: `400` with field errors for invalid requests, `401` for unauthenticated requests with a valid CSRF token, `403` for missing or invalid CSRF, `404` for a missing group or non-member, and `503` if exchange rates are unavailable. No payment is recorded on failure.
+
+### `GET /api/groups/{groupId}/payments/{paymentId}`
+
+Returns the saved payment. The caller must be a current member of the group. A missing payment, a payment from another group, or a non-member returns `404`.
+
+### `GET /api/groups/{groupId}/transactions`
+
+Returns the group's expense and payment history in one array. Each entry is either `{ "type": "expense", "expense": ... }` or `{ "type": "payment", "payment": ... }` and contains the same expense or payment payload as its detail endpoint. Entries are ordered by transaction date, creation time, and ID, all descending, then by type for ties. The endpoint requires current group membership, including for admins. An empty history returns `[]`. The expense list remains expense-only.
+
 ## Balances
 
-Balances are derived on demand from surviving expenses. Edits and deletions are reflected on the next read; balances and suggested transfers are not stored.
+Balances are derived on demand from surviving expenses and recorded settlement payments. New payments, expense edits, and expense deletions are reflected on the next read. Balances and suggested transfers are not stored.
 
 For each expense, the payer (`paidBy`) is credited the stored converted total in the group's base currency and each stored split debits its participant in that same currency. The creator is not credited unless they are also the payer. Stored shares are authoritative; neither conversion nor equal shares are recalculated during balance reads.
 
-`paid`, `owed`, and `net` are exact decimal strings at the **group base currency's** ISO 4217 exponent. Arithmetic uses integer minor units and aggregate totals are not limited by an individual expense's amount limit. `net = paid - owed`: positive is receivable, negative is payable. Foreign expenses are consolidated using their stored converted totals; rate fluctuations cannot change this ledger.
+`paid`, `owed`, and `net` are exact decimal strings at the **group base currency's** ISO 4217 exponent. `paid` and `owed` are expense-only totals. `net = paid - owed + payments sent - payments received`: positive is receivable, negative is payable. Payments use their stored converted amount. Arithmetic uses integer minor units and aggregate totals are not limited by an individual expense's amount limit.
 
 Suggested transfers are deterministic and advisory, not recorded payments, and operate exclusively in the group base currency. Initialize creditors with positive net and debtors with absolute negative net. Repeatedly select the largest remaining creditor and debtor (ties by ascending user ID), transfer the smaller remainder, then reinsert any nonzero remainder. Zero-net members are excluded.
+
+To default the amount for a selected recipient, use the current `transfers` entry whose `from.id` is the signed-in member and whose `to.id` is the recipient. Its `amount` is in the enclosing section's currency. If there is no matching suggestion, there is no suggested amount for that pair.
 
 ### `GET /api/groups/{groupId}/balances`
 
@@ -362,9 +418,9 @@ Returns exactly one `currencies` section, denominated in the group's base curren
 
 Semantics:
 
-- Top-level `members` contains every current group member plus each payer and split participant in a surviving expense, sorted by ID. Former participants remain included, including participants whose stored share is zero. Expense creators are not included solely because they authored an expense. Profiles expose only `id` and `email`.
+- Top-level `members` contains every current group member plus payers, split participants, and payment senders and recipients in the surviving ledger, sorted by ID. Former participants remain included, including participants whose stored expense share is zero. Expense creators are not included solely because they authored an expense. Profiles expose only `id` and `email`.
 - The base-currency section repeats that roster sorted by `userId`; inactive members have zero `paid`, `owed`, and `net`.
-- With no expenses or no outstanding balances, the base-currency section remains present with `transfers: []`.
+- When nobody has an outstanding net balance, the base-currency section remains present with `transfers: []`.
 - `generatedAt` is the response assembly time. It is not an edit timestamp or cache key.
 - The endpoint is group-scoped and requires membership, including for admins. It does not paginate.
 
