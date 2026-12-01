@@ -60,6 +60,13 @@ function balanceResponse(
   } };
 }
 
+function cardBalanceResponse(group: Group, members: Member[], nets: string[]) {
+  const { data } = balanceResponse(group, [], members.map(({ id }, index) => ({
+    userId: id, paid: "0", owed: "0", net: nets[index],
+  })));
+  return { data: { ...data, members } };
+}
+
 function renderGroupRoute(initialPath: string, viewportWidth: number, groups: Group[] = sampleGroups) {
   mockViewportWidth(viewportWidth);
   const router = createMemoryRouter([
@@ -282,8 +289,19 @@ describe("GroupPage responsive layout", () => {
 
   it("keeps the expense draft visible while switching groups and submits it with the new group's members", async () => {
     const user = userEvent.setup();
+    const get = mockedApi.get.getMockImplementation()!;
+    let roommatesNet = "0.00";
+    let releaseBalance!: () => void;
+    const refreshedBalance = new Promise<void>((resolve) => { releaseBalance = resolve; });
+    mockedApi.get.mockImplementation(async (url: string) => {
+      if (url !== "/api/groups/2/balances") return get(url);
+      if (roommatesNet !== "0.00") await refreshedBalance;
+      return cardBalanceResponse(sampleGroups[1], roommatesMembers, [roommatesNet, "0.00"]);
+    });
     renderGroupRoute("/groups", 375);
     await screen.findByRole("heading", { name: "Groups" });
+    const roommatesCard = within(screen.getByRole("link", { name: /Roommates/ }));
+    expect(await roommatesCard.findByText("Settled up!")).toBeVisible();
     const bottomNav = screen.getByRole("navigation", { name: "Mobile navigation" });
     await user.click(within(bottomNav).getByRole("button", { name: "Add Expense" }));
 
@@ -298,11 +316,12 @@ describe("GroupPage responsive layout", () => {
     await user.type(description, "Train tickets");
     await user.selectOptions(currency, "EUR");
 
-    mockedApi.post.mockImplementation(async (url: string) => ({
-      data: url === "/api/groups/1/expenses/quote"
+    mockedApi.post.mockImplementation(async (url: string) => {
+      if (url === "/api/groups/2/expenses") roommatesNet = "12.50";
+      return { data: url === "/api/groups/1/expenses/quote"
         ? { baseCurrency: "CAD", convertedAmount: "30.00" }
-        : { baseCurrency: "USD", convertedAmount: "25.00" },
-    }));
+        : { baseCurrency: "USD", convertedAmount: "25.00" } };
+    });
     await user.type(dialog.getByRole("spinbutton", { name: "Amount (EUR):" }), "20");
     await dialog.findByText("30.00 CAD");
     expect(submit).toBeEnabled();
@@ -329,6 +348,11 @@ describe("GroupPage responsive layout", () => {
     expect(mockedApi.post).toHaveBeenCalledWith("/api/groups/2/expenses", expect.objectContaining({
       description: "Train tickets", amount: "20", currency: "EUR", paidByUserId: 10, participantIds: [10, 12],
     }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument());
+    expect(roommatesCard.getByText("Settled up!")).toBeVisible();
+    expect(roommatesCard.queryByRole("progressbar")).not.toBeInTheDocument();
+    releaseBalance();
+    expect(await roommatesCard.findByText("You're owed 12.50 USD")).toBeVisible();
   });
 
   it("pre-selects the active group in Add Expense modal and navigates home via bottom navigation on mobile", async () => {
@@ -383,6 +407,43 @@ describe("GroupPage responsive layout", () => {
 
     await user.click(roadTripLink);
     expect(await within(main).findByRole("heading", { level: 1, name: "Road Trip" })).toBeInTheDocument();
+  });
+
+  it("shows the signed-in member's own balance on each group card", async () => {
+    const [roadTrip, roommates] = sampleGroups;
+    const lunch = { id: 3, name: "Lunch Club", baseCurrency: "JPY" };
+    const weekend = { id: 4, name: "Weekend", baseCurrency: "EUR" };
+    const groups = [...sampleGroups, lunch, weekend];
+    const get = mockedApi.get.getMockImplementation()!;
+    let releaseBalance!: () => void;
+    const pendingBalance = new Promise<void>((resolve) => { releaseBalance = resolve; });
+    mockedApi.get.mockImplementation(async (url: string) => {
+      switch (url) {
+        case "/api/groups": return { data: groups };
+        case "/api/groups/1/balances":
+          await pendingBalance;
+          return cardBalanceResponse(roadTrip, roadTripMembers, ["18.75", "-18.75"]);
+        case "/api/groups/2/balances": return cardBalanceResponse(roommates, roommatesMembers, ["9.20", "-9.20"]);
+        case "/api/groups/3/balances":
+          return cardBalanceResponse(lunch, [...roadTripMembers, roommatesMembers[1]], ["500", "0", "-500"]);
+        case "/api/groups/4/balances": throw new Error("Network error");
+        default: return get(url);
+      }
+    });
+    renderGroupRoute("/groups", 375, groups);
+
+    const list = within(await screen.findByRole("list", { name: "Groups" }));
+    const card = (name: RegExp) => within(list.getByRole("link", { name }));
+    const roadTripCard = card(/Road Trip/);
+    expect(roadTripCard.getByRole("progressbar", { name: "Loading balance" })).toBeInTheDocument();
+    expect(roadTripCard.queryByText(/Loading balance/)).not.toBeInTheDocument();
+    releaseBalance();
+    expect(await roadTripCard.findByText("You owe 18.75 CAD")).toBeVisible();
+    expect(roadTripCard.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(await card(/Roommates/).findByText("You're owed 9.20 USD")).toBeVisible();
+    expect(await card(/Lunch Club/).findByText("Settled up!")).toBeVisible();
+    expect(await card(/Weekend/).findByText("Balance unavailable")).toBeVisible();
+    expect(card(/Weekend/).queryByText("Settled up!")).not.toBeInTheDocument();
   });
 
   it("opens the newest-first ledger without waiting for members and returns to it from an expense", async () => {

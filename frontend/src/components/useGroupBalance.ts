@@ -29,7 +29,11 @@ interface GroupBalanceResponse {
 
 export type GroupBalanceResult = GroupBalanceResponse | 'error' | null;
 
-export default function useGroupBalance(groupId: number | null, refreshKey: number): GroupBalanceResult {
+export default function useGroupBalance(
+    groupId: number | null,
+    refreshKey: number,
+    refreshMode: 'clear' | 'keep-previous' = 'clear',
+): GroupBalanceResult {
     const [result, setResult] = useState<{
         groupId: number;
         refreshKey: number;
@@ -48,5 +52,7 @@ export default function useGroupBalance(groupId: number | null, refreshKey: numb
         return () => controller.abort();
     }, [groupId, refreshKey]);
 
-    return result?.groupId === groupId && result.refreshKey === refreshKey ? result.data : null;
+    if (result === null || result.groupId !== groupId) return null;
+    if (result.refreshKey === refreshKey) return result.data;
+    return refreshMode === 'keep-previous' && result.data !== 'error' ? result.data : null;
 }
