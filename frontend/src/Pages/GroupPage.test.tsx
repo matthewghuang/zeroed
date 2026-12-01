@@ -37,6 +37,7 @@ const latestExpense: Expense = {
   amount: "60.00", currency: "CAD", baseCurrency: "CAD", convertedAmount: "60.00",
   exchangeRate: "1.00", rateDate: "2026-11-29", paidBy: roadTripMembers[1],
   createdBy: roadTripMembers[1],
+  splitType: "equal",
   splits: [{ userId: 10, amount: "30.00" }, { userId: 11, amount: "30.00" }],
 };
 const roadTripExpenses: Expense[] = [

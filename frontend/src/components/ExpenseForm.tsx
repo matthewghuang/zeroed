@@ -1,8 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import axios from "axios";
-import api, { type Expense } from "../api";
+import api, { type Expense, type ExpenseSplitType } from "../api";
 import currencies from "../currencies";
 import { DEFAULT_EXPENSE_CATEGORY, expenseCategories, type ExpenseCategory } from "../expenseCategories";
+import { currencyDigits, evenShare, rescaleAmount, splitUnits, splitValue } from "../expenseSplits";
+import ExpenseSplitFields from "./ExpenseSplitFields";
 import LoginNotif from "./ErrorNotif";
 import memberLabel from "../memberLabel";
 
@@ -40,9 +42,13 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const [isCategorizing, setIsCategorizing] = useState(false);
   const suggestedCategory = suggestion?.title === title ? suggestion.category : undefined;
   const category = selectedCategory ?? expense?.category ?? suggestedCategory ?? "";
-  const [amount, setAmount] = useState(expense?.amount ?? "");
+  const [amountOverride, setAmount] = useState<string>();
   const [currencyOverride, setCurrencyOverride] = useState<string>();
   const currency = currencyOverride ?? expense?.currency ?? baseCurrency;
+  const currencyPrecision = currencyDigits(currency);
+  const amount = amountOverride ?? (expense
+    ? currency === expense.currency ? expense.amount : rescaleAmount(expense.amount, currencyPrecision)
+    : "");
   const [date, setDate] = useState(() => {
     if (expense) return expense.date;
     const today = new Date();
@@ -50,10 +56,12 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     const day = String(today.getDate()).padStart(2, "0");
     return `${today.getFullYear()}-${month}-${day}`;
   });
+  const [splitType, setSplitType] = useState<ExpenseSplitType>(expense?.splitType ?? "equal");
   const [memberSelection, setMemberSelection] = useState<{
     groupId: number;
     paidBy?: number | "";
     participantIds?: number[];
+    splitValues?: Partial<Record<Exclude<ExpenseSplitType, "equal">, Map<number, string>>>;
   }>(() => ({ groupId }));
   const paidByUserId = memberSelection.paidBy ?? expense?.paidBy.id
     ?? members?.find((member) => member.email === currentUserEmail)?.id ?? "";
@@ -62,6 +70,15 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     [expense, members],
   );
   const participantIds = memberSelection.participantIds ?? defaultParticipantIds;
+  const savedSplits = useMemo(() => new Map(expense?.splits.map((split) => [split.userId, split])), [expense]);
+  const selected = new Set(participantIds);
+  const currentIds = new Set(members?.map(({ id }) => id));
+  const rows = members && [
+    ...members.map(({ id, email }) => ({ id, name: memberLabel(email, currentUserEmail), savedAmount: savedSplits.get(id)?.amount })),
+    ...expense?.splits.filter(({ userId }) => !currentIds.has(userId)).map(({ userId, amount }) =>
+      ({ id: userId, name: `Former member #${userId}`, savedAmount: amount })) ?? [],
+  ];
+  const selectedRows = rows?.filter(({ id }) => selected.has(id)) ?? [];
   const [quote, setQuote] = useState<Quote | null>(expense);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
@@ -76,7 +93,52 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     setErrorMessage("");
   }
 
-  const canSubmit = members !== null && quote && quote.amount === amount && quote.currency === currency && !quoteLoading && !quoteError;
+  const typeChanged = splitType !== (expense?.splitType ?? "equal");
+  const participantsChanged = !expense || selected.size !== savedSplits.size || !participantIds.every((id) => savedSplits.has(id));
+  const digits = splitType === "exact" ? currencyPrecision : splitType === "percentage" ? 4 : 0;
+  const exactAmount = splitType === "exact" ? splitUnits(amount, digits) : null;
+  const expectedTotal = splitType === "exact" ? exactAmount : splitType === "percentage" ? 100 * 10 ** digits : null;
+  const defaultTotal = splitType === "ratio" ? 10 * selectedRows.length : expectedTotal;
+  const makeEvenValue = (index: number) => defaultTotal === null ? ""
+    : splitValue(evenShare(defaultTotal, selectedRows.length, index), digits, splitType === "exact");
+  const draft = splitType === "equal" ? undefined : memberSelection.splitValues?.[splitType];
+  const entries = splitType === "equal" ? [] : selectedRows.map(({ id }, index) => {
+    let saved = typeChanged ? undefined : savedSplits.get(id)?.value;
+    if (saved !== undefined && splitType === "exact" && currency !== expense?.currency) {
+      saved = rescaleAmount(saved, digits);
+    }
+    return { userId: id, value: draft?.get(id) ?? saved ?? (draft || (!typeChanged && expense) ? "0" : makeEvenValue(index)) };
+  });
+  const parsed = entries.map(({ value }) => splitUnits(value, digits));
+  const units = parsed.every((value) => value !== null) ? parsed : null;
+  const total = units?.reduce((sum, value) => sum + value, 0) ?? 0;
+  const customValid = units !== null && total > 0 && (splitType === "ratio" || total === expectedTotal);
+  const replaceCustom = splitType !== "equal" && (typeChanged || participantsChanged || entries.some(({ userId, value }) =>
+    splitUnits(value, 4) !== splitUnits(savedSplits.get(userId)?.value ?? "", 4)));
+  const replaceEqual = splitType === "equal" && participantsChanged;
+  let splitError = "";
+  if (selected.size === 0) {
+    splitError = "Choose at least one participant.";
+  } else if ((replaceCustom || replaceEqual) && participantIds.some((id) => !currentIds.has(id))) {
+    splitError = "Deselect former members before replacing the split.";
+  } else if (splitType === "exact" && exactAmount !== null && !customValid) {
+    const changedAmountOrCurrency = expense?.splitType === "exact" && (amount !== expense.amount || currency !== expense.currency);
+    const detail = `Use nonnegative amounts in ${currency} with at most ${digits} decimal places that add up to ${amount} ${currency}.`;
+    splitError = changedAmountOrCurrency ? `To save the new amount or currency, replace the shares. ${detail}` : detail;
+  } else if (splitType === "percentage" && !customValid) {
+    splitError = "Enter nonnegative percentages with at most four decimal places that add up to 100%.";
+  } else if (splitType === "ratio" && !customValid) {
+    splitError = "Enter whole-number weights from 0 to 999,999,999, with at least one positive weight.";
+  }
+  const canSubmit = members !== null && quote && quote.amount === amount && quote.currency === currency
+    && !quoteLoading && !quoteError && !splitError && (splitType === "equal" || customValid);
+
+  const changeValues = (changes: [number, string][]) => {
+    if (splitType === "equal") return;
+    const next = draft ? new Map(draft) : new Map(entries.map(({ userId, value }) => [userId, value]));
+    for (const [id, value] of changes) next.set(id, value);
+    setMemberSelection({ ...memberSelection, splitValues: { ...memberSelection.splitValues, [splitType]: next } });
+  };
 
   const changeParticipant = (userId: number, checked: boolean) => {
     setMemberSelection({
@@ -155,13 +217,13 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
       const payload = {
         description,
         ...(!expense || category !== expense.category ? { category: category || DEFAULT_EXPENSE_CATEGORY } : {}),
-        ...(!expense || amount !== expense.amount ? { amount } : {}),
+        ...(!expense || (amountOverride !== undefined && amountOverride !== expense.amount) ? { amount } : {}),
         ...(!expense || currency !== expense.currency ? { currency } : {}),
         ...(date && date !== expense?.date ? { date } : {}),
         ...(paidByUserId !== "" && paidByUserId !== expense?.paidBy.id ? { paidByUserId } : {}),
-        ...(!expense || participantIds.length !== expense.splits.length
-          || !participantIds.every((id) => expense.splits.some((split) => split.userId === id))
-          ? { participantIds } : {})
+        ...(typeChanged ? { splitType } : {}),
+        ...(replaceEqual ? { participantIds } : {}),
+        ...(replaceCustom ? { splits: entries } : {}),
       };
       if (expense) {
         const response = await api.patch<Expense>(`/api/expenses/${expense.id}`, payload);
@@ -245,27 +307,15 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
               <label htmlFor="paidBy" className="text-body-secondary">Paid by:</label>
             </div>
           </div>
-          <fieldset className="mt-3">
-            <legend className="fs-6 mb-2">Split among members ({baseCurrency})</legend>
-            {members === null && (membersError
-              ? <LoginNotif message={membersError} />
-              : <p className="text-white-50 mb-0" role="status">Loading group members…</p>
-            )}
-            {members?.map((member) => (
-              <label key={member.id} className="split-checkbox-row text-break">
-                <input type="checkbox" className="form-check-input" checked={participantIds.includes(member.id)}
-                  onChange={(event) => changeParticipant(member.id, event.target.checked)} />
-                <span>{memberLabel(member.email, currentUserEmail)}</span>
-              </label>
-            ))}
-            {expense?.splits.filter((split) => !members?.some((member) => member.id === split.userId)).map((split) => (
-              <label key={split.userId} className="split-checkbox-row text-break">
-                <input type="checkbox" className="form-check-input" checked={participantIds.includes(split.userId)}
-                  onChange={(event) => changeParticipant(split.userId, event.target.checked)} />
-                <span>Former member #{split.userId}</span>
-              </label>
-            ))}
-          </fieldset>
+          <ExpenseSplitFields type={splitType} currency={currency} baseCurrency={baseCurrency}
+            rows={rows} membersError={membersError} selected={selected} error={splitError}
+            onTypeChange={setSplitType} onParticipantChange={changeParticipant}
+            custom={splitType === "equal" ? null : {
+              entries, units: customValid ? units : null, total, digits, onValuesChange: changeValues,
+              onEvenSplit: defaultTotal !== null && selectedRows.length > 1
+                ? () => changeValues(selectedRows.map(({ id }, index) => [id, makeEvenValue(index)]))
+                : undefined,
+            }} />
         </div>
         <div className="d-grid d-sm-flex justify-content-sm-center mt-3 mb-3">
           <button type="submit" className="btn btn-secondary touch-target-btn" disabled={!canSubmit}>
