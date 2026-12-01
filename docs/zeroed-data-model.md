@@ -61,7 +61,7 @@ Each membership row points to exactly one user and one group. A `(user_id, group
 - `rate_date` — required provider observation date; can precede recording date on weekends/holidays. Same-currency records use the recording UTC date.
 - `paid_by_user_id` — the member credited with paying. Must be a current member of `group_id` **at creation time** and whenever `paidByUserId` is supplied on edit; once stored it is never re-validated, so an expense whose payer later left the group keeps crediting them.
 - `created_by_user_id` — the member who recorded it, derived from the session. Sole owner of edit and delete rights.
-- `split_type` — `'EQUAL'`. Custom splitting is explicitly out of scope for this iteration. The column exists so existing rows stay interpretable when a second split type is added.
+- `split_type` — `'EQUAL'`, `'PERCENTAGE'`, `'RATIO'`, or `'EXACT'`. Existing expenses remain equal.
 - `expense_date` — calendar date of the expense; defaults to the current UTC date; future dates are allowed.
 - `created_at` / `updated_at` — row timestamps stored and returned at microsecond precision; `created_at` is immutable and `updated_at` advances on every successful `PATCH`.
 
@@ -72,11 +72,11 @@ One row per participant of one expense — the debit side of the balance.
 - `expense_id` — foreign key to `expenses.id`, part of the composite primary key, `ON DELETE CASCADE` (deleting an expense deletes its split rows in the same statement).
 - `user_id` — foreign key to `users.id`, part of the composite primary key, `ON DELETE RESTRICT`.
 - `amount_minor` — this participant's share in the group's **base currency** and its ISO exponent; `>= 0`. Shares sum exactly to `expenses.converted_amount_minor`, including when conversion rounds the total to zero.
-- **No currency columns** — the base currency is inherited through the parent expense's group, not the expense's original currency.
+- `split_value` — nullable `numeric(13,4)`. Null for equal shares. Otherwise stores the member's percentage, ratio weight, or exact amount in the expense currency.
 
-Creation converts the original total once using decimal `HALF_UP` rounding to base minor units, then persists the expense, locked rate/date, converted total and all splits in one transaction. Equal splitting assigns remainder base minor units to participants in ascending user-ID order. Balance reads credit `converted_amount_minor` and debit stored splits; they never fetch or recalculate rates.
+Creation converts the original total once using decimal `HALF_UP` rounding to base minor units, then persists the expense, locked rate/date, converted total, and all splits in one transaction. Equal splits assign remainder minor units by ascending user ID. Custom splits assign remainder minor units by largest fractional share, breaking ties by ascending user ID. Balance reads credit `converted_amount_minor` and debit stored split amounts; they never fetch rates or recalculate shares.
 
-Editing is restricted to the creator while they remain a group member. It updates the expense and recalculates equal splits in one transaction. Overlapping participants keep their composite-key rows; removed participants' split rows are deleted, and new participants receive new rows. Omitted historical payers and participants are retained even if they have left the group; explicitly supplied user references must be current members.
+Editing is restricted to the creator while they remain a group member. It updates the expense and, when needed, recalculates its shares in one transaction. Overlapping participants keep their composite-key rows; removed participants' split rows are deleted, and new participants receive new rows. Omitted historical payers and participants are retained even if they have left the group; explicitly supplied user references must be current members.
 
 Amount-only edits reuse the locked rate and date; changing the original currency obtains a new latest reference rate. Description, date, payer, and participant edits do not refresh rates. Provider failures roll back the entire mutation.
 

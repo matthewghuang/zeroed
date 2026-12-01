@@ -54,6 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa", "spring.datasource.password=",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
+    "spring.sql.init.mode=never",
     "spring.session.jdbc.initialize-schema=always",
     "zeroed.expense-categorization.groq.api-key="
 })
@@ -355,7 +356,7 @@ class ExpenseControllerTest {
 
     @Test
     void rejectsImmutableAndUnknownFields() throws Exception {
-        for (String field : new String[] {"id", "groupId", "createdBy", "splitType", "splits",
+        for (String field : new String[] {"id", "groupId", "createdBy",
                 "baseCurrency", "convertedAmount", "exchangeRate", "rateDate", "extra"}) {
             ObjectNode request = validRequest().put(field, "injected");
             var response = post(client, expensePath(group.getId()), json.writeValueAsString(request));

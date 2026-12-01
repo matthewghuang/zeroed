@@ -32,7 +32,8 @@ import jakarta.persistence.Table;
 import com.zeroed.app.dto.ConversionQuote;
 @Entity
 @Table(name = "expenses")
-@Check(constraints = "amount_minor > 0 and currency_exponent between 0 and 4 and split_type = 'EQUAL' and converted_amount_minor >= 0 and exchange_rate > 0")
+@Check(name = "expenses_values_check", constraints = "amount_minor > 0 and currency_exponent between 0 and 4 "
+        + "and split_type in ('EQUAL', 'PERCENTAGE', 'RATIO', 'EXACT') and converted_amount_minor >= 0 and exchange_rate > 0")
 public class Expense {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -76,7 +77,7 @@ public class Expense {
     private User createdBy;
 
     @Column(name = "split_type", nullable = false, length = 16)
-    private String splitType = "EQUAL";
+    private String splitType;
 
     @Column(name = "expense_date", nullable = false)
     private LocalDate date;
@@ -126,10 +127,6 @@ public class Expense {
         rateDate = conversion.rateDate();
     }
 
-    public void addSplit(User user, long amountMinor) {
-        splits.add(new ExpenseSplit(this, user, amountMinor));
-    }
-
     public void update(String description, String category, long amountMinor, Currency currency, User paidBy, LocalDate date) {
         this.description = description;
         this.category = category;
@@ -143,24 +140,26 @@ public class Expense {
         this.updatedAt = now.isAfter(nextTimestamp) ? now : nextTimestamp;
     }
 
-    public void recalculateEqualSplits(List<User> participants) {
+    public record Share(User user, long amountMinor, BigDecimal value) {}
+
+    public void replaceSplits(ExpenseSplitType type, List<Share> shares) {
+        splitType = type.name();
+        if (splits.isEmpty()) {
+            for (Share share : shares) splits.add(new ExpenseSplit(this, share));
+            return;
+        }
         Map<Long, ExpenseSplit> remaining = new HashMap<>();
         for (ExpenseSplit split : splits) remaining.put(split.getUser().getId(), split);
-        long share = convertedAmountMinor / participants.size();
-        long remainder = convertedAmountMinor % participants.size();
-        // Participants are ordered by ID so the lowest IDs receive the remainder.
-        for (int index = 0; index < participants.size(); index++) {
-            User participant = participants.get(index);
-            long amount = share + (index < remainder ? 1 : 0);
-            ExpenseSplit split = remaining.remove(participant.getId());
+        for (Share share : shares) {
+            ExpenseSplit split = remaining.remove(share.user().getId());
             if (split == null) {
-                addSplit(participant, amount);
+                splits.add(new ExpenseSplit(this, share));
             } else {
-                split.setAmountMinor(amount);
+                split.update(share);
             }
         }
-        // Keep overlapping composite-key rows managed; only departed participants are orphans.
-        splits.removeIf(split -> remaining.containsKey(split.getUser().getId()));
+        // Keep overlapping composite-key rows managed; only removed participants are orphans.
+        if (!remaining.isEmpty()) splits.removeIf(split -> remaining.containsKey(split.getUser().getId()));
     }
 
     public Long getId() { return id; }
@@ -178,7 +177,7 @@ public class Expense {
     }
     public User getPaidBy() { return paidBy; }
     public User getCreatedBy() { return createdBy; }
-    public String getSplitType() { return splitType; }
+    public ExpenseSplitType getSplitType() { return ExpenseSplitType.valueOf(splitType); }
     public LocalDate getDate() { return date; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

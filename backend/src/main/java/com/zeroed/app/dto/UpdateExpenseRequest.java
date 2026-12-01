@@ -3,7 +3,6 @@ package com.zeroed.app.dto;
 import java.time.LocalDate;
 import java.util.Currency;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import com.zeroed.app.exceptions.ExpenseRequestException;
@@ -11,7 +10,7 @@ import com.zeroed.app.exceptions.ExpenseRequestException;
 import tools.jackson.databind.JsonNode;
 
 public record UpdateExpenseRequest(String description, String category, String amount, Currency currency,
-                                   LocalDate date, Long paidByUserId, List<Long> participantIds) {
+                                   LocalDate date, Long paidByUserId, ExpenseSplitRequest split) {
     private static final long[] POWERS_OF_TEN = {1, 10, 100, 1000, 10000};
 
     public static UpdateExpenseRequest from(JsonNode body) {
@@ -34,10 +33,9 @@ public record UpdateExpenseRequest(String description, String category, String a
                 ? ExpenseRequestValidation.date(body.get("date"), errors) : null;
         Long payer = body.has("paidByUserId")
                 ? ExpenseRequestValidation.paidByUserId(body.get("paidByUserId"), errors) : null;
-        List<Long> ids = body.has("participantIds")
-                ? ExpenseRequestValidation.participantIds(body.get("participantIds"), errors) : null;
+        ExpenseSplitRequest split = ExpenseSplitRequest.from(body, errors);
         ExpenseRequestValidation.throwIfInvalid(errors);
-        return new UpdateExpenseRequest(description, category, amount, currency, date, payer, ids);
+        return new UpdateExpenseRequest(description, category, amount, currency, date, payer, split);
     }
 
     public long amountMinor(long currentMinor, int currentExponent, Currency effectiveCurrency) {

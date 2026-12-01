@@ -50,6 +50,7 @@ import tools.jackson.databind.node.ObjectNode;
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa", "spring.datasource.password=",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
+    "spring.sql.init.mode=never",
     "spring.session.jdbc.initialize-schema=always"
 })
 class BalanceControllerTest {
