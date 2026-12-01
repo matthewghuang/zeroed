@@ -5,6 +5,7 @@ import ErrorNotif from './ErrorNotif';
 interface Member {
     id: number;
     email: string;
+    username: string;
 }
 
 interface ExpenseViewProps {
@@ -41,6 +42,11 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
     const getMemberEmail = (userId: number) => {
         const member = members.find(m => m.id === userId);
         return member ? member.email : "Unknown Member";
+    }
+
+    const getMemberUsername = (userId: number) => {
+        const member = members.find(m => m.id === userId);
+        return member ? member.username : "Unknown Member";
     }
 
     return (
