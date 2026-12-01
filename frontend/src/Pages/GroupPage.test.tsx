@@ -324,7 +324,7 @@ describe("GroupPage responsive layout", () => {
         : { baseCurrency: "USD", convertedAmount: "25.00" } };
     });
     await user.type(dialog.getByRole("spinbutton", { name: "Amount (EUR):" }), "20");
-    await dialog.findByText("30.00 CAD");
+    expect(await dialog.findByText("Converted total:")).toHaveTextContent("30.00 CAD");
     expect(submit).toBeEnabled();
 
     let resolveMembers!: (response: { data: typeof roommatesMembers }) => void;
@@ -337,7 +337,7 @@ describe("GroupPage responsive layout", () => {
     expect(currency).toHaveValue("EUR");
     expect(dialog.getByRole("spinbutton", { name: "Amount (EUR):" })).toHaveValue(20);
     expect(dialog.queryByText("30.00 CAD")).not.toBeInTheDocument();
-    await dialog.findByText("25.00 USD");
+    expect(await dialog.findByText("Converted total:")).toHaveTextContent("25.00 USD");
     expect(submit).toBeDisabled();
 
     resolveMembers({ data: roommatesMembers });
@@ -502,6 +502,21 @@ describe("GroupPage responsive layout", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(router.state.location.pathname).toBe("/groups/1");
     expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
+  });
+
+  it("shows saved percentages alongside cash shares in the expense breakdown", async () => {
+    const get = mockedApi.get.getMockImplementation()!;
+    const expense: Expense = { ...latestExpense, splitType: "percentage", splits: [
+      { userId: 10, value: "25", amount: "15.00" },
+      { userId: 11, value: "75", amount: "45.00" },
+    ] };
+    mockedApi.get.mockImplementation(async (url) => url === "/api/expenses/21" ? { data: expense } : get(url));
+    renderGroupRoute("/groups/1/expenses/21", 1280);
+
+    const breakdown = within(await screen.findByRole("list", { name: "Split breakdown" }));
+    const [yours, bobs] = breakdown.getAllByRole("listitem");
+    expect(yours).toHaveTextContent(/You.*25%.*15\.00 CAD/);
+    expect(bobs).toHaveTextContent(/bob@example\.com.*75%.*45\.00 CAD/);
   });
 
   it("shows the saved category and lets the creator change it", async () => {

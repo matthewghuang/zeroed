@@ -26,6 +26,8 @@ const share = (name: string) => screen.getByRole("textbox", { name });
 const enter = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const quote = () => act(() => vi.advanceTimersByTimeAsync(250));
 const submit = (name: string) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+const memberRow = (name: string) => within(screen.getAllByRole("listitem").find((item) =>
+  within(item).queryByRole("checkbox", { name }))!);
 
 let measure: (width: number) => void;
 
@@ -41,7 +43,12 @@ function saved(splitType: ExpenseSplitType, values: readonly [string, string]): 
 describe("Expense splits", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    post.mockReset().mockResolvedValue({ data: { baseCurrency: "CAD", convertedAmount: "15.00" } });
+    post.mockReset().mockImplementation(async (_url, body) => {
+      if (!body || typeof body !== "object" || !("amount" in body) || typeof body.amount !== "string") {
+        throw new Error("Expected an expense amount");
+      }
+      return { data: { baseCurrency: "CAD", convertedAmount: Number(body.amount).toFixed(2), exchangeRate: "1" } };
+    });
     patch.mockReset().mockResolvedValue({ data: existing });
     vi.stubGlobal("ResizeObserver", class {
       constructor(callback: ResizeObserverCallback) {
@@ -73,6 +80,46 @@ describe("Expense splits", () => {
     expect(payload).not.toHaveProperty("splits");
   });
 
+  it("shows equal cash shares immediately and assigns the spare cent by user ID", () => {
+    open(null, [...members].reverse());
+    const amount = screen.getByRole("spinbutton", { name: "Amount (CAD):" });
+    enter(amount, "0.05");
+    expect(memberRow("You").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("bob@example.com").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("charlie@example.com").getByText("0.01 CAD")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "bob@example.com" }));
+    expect(memberRow("bob@example.com").queryByText(/CAD/)).not.toBeInTheDocument();
+    expect(memberRow("You").getByText("0.03 CAD")).toBeVisible();
+    expect(memberRow("charlie@example.com").getByText("0.02 CAD")).toBeVisible();
+  });
+
+  it("shows rounded percentage cash shares from the current conversion quote", async () => {
+    post.mockResolvedValueOnce({ data: { baseCurrency: "CAD", convertedAmount: "0.05", exchangeRate: "1.25" } })
+      .mockResolvedValueOnce({ data: { baseCurrency: "CAD", convertedAmount: "0.10", exchangeRate: "1.25" } });
+    open(null, [...members].reverse());
+    enter(screen.getByRole("combobox", { name: "Currency:" }), "USD");
+    const amount = screen.getByRole("spinbutton", { name: "Amount (USD):" });
+    enter(amount, "0.04");
+    splitType("percentage");
+    enter(share("Share for You (%)"), "33.3333");
+    enter(share("Share for bob@example.com (%)"), "33.3333");
+    enter(share("Share for charlie@example.com (%)"), "33.3334");
+    await quote();
+    expect(memberRow("You").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("bob@example.com").getByText("0.01 CAD")).toBeVisible();
+    expect(memberRow("charlie@example.com").getByText("0.02 CAD")).toBeVisible();
+
+    enter(amount, "0.08");
+    expect(memberRow("You").queryByText("0.02 CAD")).not.toBeInTheDocument();
+    expect(memberRow("You").getByText("0.03 USD")).toBeVisible();
+    await quote();
+    expect(memberRow("You").getByText("0.03 CAD")).toBeVisible();
+    expect(memberRow("charlie@example.com").getByText("0.04 CAD")).toBeVisible();
+    enter(share("Share for You (%)"), "50");
+    expect(memberRow("You").getByText("≈ 0.05 CAD")).toBeVisible();
+  });
+
   it.each([
     ["percentage", "%", ["60.1250", "39.8750", "0"]],
     ["exact", "CAD", ["1.25", "8.75", "0"]],
@@ -89,9 +136,9 @@ describe("Expense splits", () => {
   });
 
   it.each([
-    ["percentage", "%", ["60.125", "39.875"], ["25.0001", "74.9999"]],
-    ["exact", "USD", ["2.50", "7.50"], ["6.25", "3.75"]],
-  ] as const)("loads and replaces saved %s values rather than CAD allocations", async (type, unit, before, after) => {
+    ["percentage", "%", ["60.125", "39.875"], ["25.0001", "74.9999"], ["3.75 CAD", "11.25 CAD"]],
+    ["exact", "USD", ["2.50", "7.50"], ["6.25", "3.75"], ["9.38 CAD", "5.62 CAD"]],
+  ] as const)("loads saved %s values and recalculates the cash shares on edit", async (type, unit, before, after, cash) => {
     open(saved(type, before));
     expect(screen.getByRole("combobox", { name: "Split type" })).toHaveValue(type);
     const yours = share(`Share for You (${unit})`);
@@ -101,6 +148,8 @@ describe("Expense splits", () => {
     expect(screen.getAllByText("7.50 CAD")).toHaveLength(2);
     enter(yours, after[0]);
     enter(bobs, after[1]);
+    expect(memberRow("You").getByText(cash[0])).toBeVisible();
+    expect(memberRow("bob@example.com").getByText(cash[1])).toBeVisible();
     await submit("Save Changes");
     const payload = patch.mock.calls[0]?.[1];
     expect(payload).toEqual({ description: "Museum", splits: [{ userId: 10, value: after[0] }, { userId: 20, value: after[1] }] });
@@ -153,6 +202,7 @@ describe("Expense splits", () => {
 
   it("moves only neighboring shares and falls back to manual entry when the bar gets crowded", async () => {
     open();
+    enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "100");
     splitType("percentage");
     enter(share("Share for You (%)"), "25");
     enter(share("Share for bob@example.com (%)"), "40");
@@ -163,12 +213,15 @@ describe("Expense splits", () => {
     expect(share("Share for You (%)")).toHaveValue("26");
     expect(share("Share for bob@example.com (%)")).toHaveValue("39");
     expect(share("Share for charlie@example.com (%)")).toHaveValue("35");
+    expect(memberRow("You").getByText("26.00 CAD")).toBeVisible();
+    expect(memberRow("bob@example.com").getByText("39.00 CAD")).toBeVisible();
 
     measure(120);
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.getByText(/not enough room/)).toBeVisible();
     enter(share("Share for You (%)"), "27");
     enter(share("Share for bob@example.com (%)"), "38");
+    expect(memberRow("You").getByText("27.00 CAD")).toBeVisible();
     measure(300);
     expect(screen.getByRole("slider", { name: "Adjust You and bob@example.com" })).toHaveAttribute("aria-valuenow", "27");
   });

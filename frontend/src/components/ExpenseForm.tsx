@@ -3,7 +3,7 @@ import axios from "axios";
 import api, { type Expense, type ExpenseSplitType } from "../api";
 import currencies from "../currencies";
 import { DEFAULT_EXPENSE_CATEGORY, expenseCategories, type ExpenseCategory } from "../expenseCategories";
-import { currencyDigits, evenShare, rescaleAmount, splitUnits, splitValue } from "../expenseSplits";
+import { cashConversion, currencyDigits, evenShare, previewCashShares, rescaleAmount, splitUnits, splitValue } from "../expenseSplits";
 import ExpenseSplitFields from "./ExpenseSplitFields";
 import LoginNotif from "./ErrorNotif";
 import memberLabel from "../memberLabel";
@@ -14,6 +14,8 @@ interface Member {
 }
 
 type Quote = Pick<Expense, "baseCurrency" | "convertedAmount" | "exchangeRate" | "rateDate" | "amount" | "currency">;
+const PERCENTAGE_DIGITS = 4;
+const PERCENTAGE_TOTAL = 100 * 10 ** PERCENTAGE_DIGITS;
 
 function requestError(error: unknown, fallback: string) {
   if (!axios.isAxiosError<{ message?: string; fields?: Record<string, string> }>(error)) return fallback;
@@ -74,9 +76,9 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const selected = new Set(participantIds);
   const currentIds = new Set(members?.map(({ id }) => id));
   const rows = members && [
-    ...members.map(({ id, email }) => ({ id, name: memberLabel(email, currentUserEmail), savedAmount: savedSplits.get(id)?.amount })),
-    ...expense?.splits.filter(({ userId }) => !currentIds.has(userId)).map(({ userId, amount }) =>
-      ({ id: userId, name: `Former member #${userId}`, savedAmount: amount })) ?? [],
+    ...members.map(({ id, email }) => ({ id, name: memberLabel(email, currentUserEmail) })),
+    ...expense?.splits.filter(({ userId }) => !currentIds.has(userId)).map(({ userId }) =>
+      ({ id: userId, name: `Former member #${userId}` })) ?? [],
   ];
   const selectedRows = rows?.filter(({ id }) => selected.has(id)) ?? [];
   const [quote, setQuote] = useState<Quote | null>(expense);
@@ -95,9 +97,9 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
 
   const typeChanged = splitType !== (expense?.splitType ?? "equal");
   const participantsChanged = !expense || selected.size !== savedSplits.size || !participantIds.every((id) => savedSplits.has(id));
-  const digits = splitType === "exact" ? currencyPrecision : splitType === "percentage" ? 4 : 0;
+  const digits = splitType === "exact" ? currencyPrecision : splitType === "percentage" ? PERCENTAGE_DIGITS : 0;
   const exactAmount = splitType === "exact" ? splitUnits(amount, digits) : null;
-  const expectedTotal = splitType === "exact" ? exactAmount : splitType === "percentage" ? 100 * 10 ** digits : null;
+  const expectedTotal = splitType === "exact" ? exactAmount : splitType === "percentage" ? PERCENTAGE_TOTAL : null;
   const makeEvenValue = (index: number) => expectedTotal === null ? ""
     : splitValue(evenShare(expectedTotal, selectedRows.length, index), digits, splitType === "exact");
   const draft = splitType === "equal" ? undefined : memberSelection.splitValues?.[splitType];
@@ -127,8 +129,35 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   } else if (splitType === "percentage" && !customValid) {
     splitError = "Enter nonnegative percentages with at most four decimal places that add up to 100%.";
   }
-  const canSubmit = members !== null && quote && quote.amount === amount && quote.currency === currency
-    && !quoteLoading && !quoteError && !splitError && (splitType === "equal" || customValid);
+  const activeQuote = quote?.amount === amount && quote.currency === currency ? quote : null;
+  const canSubmit = members !== null && activeQuote && !quoteLoading && !quoteError && !splitError
+    && (splitType === "equal" || customValid);
+
+  const cashCurrency = activeQuote?.baseCurrency ?? currency;
+  const showCash = splitType !== "exact" || currency !== cashCurrency;
+  const useSavedCash = activeQuote === expense && expense !== null && !typeChanged && !participantsChanged && !replaceCustom;
+  const estimatedCash = splitType !== "equal" && !customValid;
+  let projectedCash: Map<number, string> | undefined;
+  if (showCash && !useSavedCash && selectedRows.length > 0) {
+    const originalUnits = currency === cashCurrency ? splitUnits(amount, currencyPrecision) : null;
+    const cashTotal = originalUnits !== null && originalUnits > 0 ? BigInt(originalUnits)
+      : activeQuote ? BigInt(activeQuote.convertedAmount.replace(".", "")) : null;
+    if (cashTotal !== null) {
+      const baseDigits = currencyDigits(cashCurrency);
+      const weights = splitType === "percentage" ? {
+        units: estimatedCash ? parsed.map((value) => value !== null && value <= PERCENTAGE_TOTAL ? value : null) : parsed,
+        factor: cashTotal,
+        divisor: BigInt(PERCENTAGE_TOTAL),
+        balanced: customValid,
+      } : splitType === "exact" && activeQuote ? {
+        units: parsed,
+        ...cashConversion(activeQuote.exchangeRate, currencyPrecision, baseDigits),
+        balanced: customValid,
+      } : undefined;
+      projectedCash = previewCashShares(selectedRows, cashTotal, baseDigits, weights);
+    }
+  }
+  const cashFor = (id: number) => useSavedCash ? savedSplits.get(id)?.amount : projectedCash?.get(id);
 
   const changeValues = (changes: [number, string][]) => {
     if (splitType === "equal") return;
@@ -280,10 +309,10 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
                 <button type="button" className="btn btn-outline-light btn-sm touch-target-btn mt-2" onClick={() => setQuoteAttempt((attempt) => attempt + 1)}>Retry quote</button>
               </div>
             )}
-            {quote && (
+            {activeQuote && (
               <div aria-live="polite">
-                <p className="mb-1">Converted total: <strong>{quote.convertedAmount} {quote.baseCurrency}</strong></p>
-                {currency !== quote.baseCurrency && <small>Rate: {quote.exchangeRate} ({currency} to {quote.baseCurrency}), effective {quote.rateDate}</small>}
+                <p className="mb-1">Converted total: <strong>{activeQuote.convertedAmount} {activeQuote.baseCurrency}</strong></p>
+                {currency !== activeQuote.baseCurrency && <small>Rate: {activeQuote.exchangeRate} ({currency} to {activeQuote.baseCurrency}), effective {activeQuote.rateDate}</small>}
               </div>
             )}
             <div className="form-floating">
@@ -304,8 +333,9 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
               <label htmlFor="paidBy" className="text-body-secondary">Paid by:</label>
             </div>
           </div>
-          <ExpenseSplitFields type={splitType} currency={currency} baseCurrency={baseCurrency}
+          <ExpenseSplitFields type={splitType} currency={currency} cashCurrency={cashCurrency}
             rows={rows} membersError={membersError} selected={selected} error={splitError}
+            cashFor={showCash ? cashFor : undefined} estimatedCash={!useSavedCash && estimatedCash}
             onTypeChange={setSplitType} onParticipantChange={changeParticipant}
             custom={splitType === "equal" ? null : {
               entries, units: customValid ? units : null, total, digits, onValuesChange: changeValues,

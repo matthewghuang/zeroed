@@ -19,7 +19,7 @@ export function splitUnits(value: string, digits: number) {
   return Number(parts[1] + fraction.padEnd(digits, "0"));
 }
 
-export function splitValue(units: number, digits: number, fixed = false) {
+export function splitValue(units: number | bigint, digits: number, fixed = false) {
   if (digits === 0) return String(units);
   const text = String(units).padStart(digits + 1, "0");
   const value = `${text.slice(0, -digits)}.${text.slice(-digits)}`;
@@ -34,4 +34,44 @@ export function rescaleAmount(value: string, digits: number) {
 
 export function evenShare(total: number, count: number, index: number) {
   return Math.floor(total / count) + Number(index < total % count);
+}
+
+export function cashConversion(rate: string, sourceDigits: number, baseDigits: number) {
+  const [whole, fraction = ""] = rate.split(".");
+  return {
+    factor: BigInt(whole + fraction) * 10n ** BigInt(baseDigits),
+    divisor: 10n ** BigInt(sourceDigits + fraction.length),
+  };
+}
+
+interface CashWeights {
+  units: (number | null)[];
+  factor: bigint;
+  divisor: bigint;
+  balanced: boolean;
+}
+
+export function previewCashShares(participants: { id: number }[], total: bigint, digits: number, weights?: CashWeights) {
+  const divisor = weights?.divisor ?? BigInt(participants.length);
+  const balanced = weights?.balanced ?? true;
+  const shares: { id: number; minor: bigint; remainder: bigint }[] = [];
+  let remaining = total;
+  for (const [index, { id }] of participants.entries()) {
+    const units = weights ? weights.units[index] : 1;
+    if (units === null) continue;
+    const numerator = BigInt(units) * (weights?.factor ?? total);
+    const remainder = numerator % divisor;
+    let minor = numerator / divisor;
+    if (!balanced && remainder * 2n >= divisor) minor++;
+    shares.push({ id, minor, remainder });
+    remaining -= minor;
+  }
+  if (balanced && remaining > 0n) {
+    // Match the server: largest fractional remainder first, with ties in user ID order.
+    shares.sort((a, b) => a.remainder === b.remainder ? a.id - b.id : a.remainder > b.remainder ? -1 : 1);
+    for (let index = 0; index < Number(remaining); index++) shares[index].minor++;
+  }
+  const amounts = new Map<number, string>();
+  for (const { id, minor } of shares) amounts.set(id, splitValue(minor, digits, true));
+  return amounts;
 }

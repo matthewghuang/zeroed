@@ -18,11 +18,13 @@ function allocationColor(index: number) {
 interface SplitFieldsProps {
   type: ExpenseSplitType;
   currency: string;
-  baseCurrency: string;
-  rows: { id: number; name: string; savedAmount?: string }[] | null;
+  cashCurrency: string;
+  rows: { id: number; name: string }[] | null;
   membersError?: string;
   selected: Set<number>;
   error: string;
+  cashFor?: (id: number) => string | undefined;
+  estimatedCash: boolean;
   custom: {
     entries: { userId: number; value: string }[];
     units: number[] | null;
@@ -35,7 +37,7 @@ interface SplitFieldsProps {
   onParticipantChange: (id: number, checked: boolean) => void;
 }
 
-export default function ExpenseSplitFields({ type, currency, baseCurrency, rows, membersError, selected, error, custom, onTypeChange, onParticipantChange }: SplitFieldsProps) {
+export default function ExpenseSplitFields({ type, currency, cashCurrency, rows, membersError, selected, error, cashFor, estimatedCash, custom, onTypeChange, onParticipantChange }: SplitFieldsProps) {
   const typeId = useId();
   const errorId = useId();
   const unit = type === "percentage" ? "%" : currency;
@@ -68,30 +70,44 @@ export default function ExpenseSplitFields({ type, currency, baseCurrency, rows,
             ])} />
         </>
       )}
-      {rows?.map(({ id, name, savedAmount }) => {
-        const index = entryIndexes.get(id);
-        return (
-          <div key={id} className="split-member-row">
-            <label className="split-checkbox-row text-break">
-              <input type="checkbox" className="form-check-input" checked={selected.has(id)}
-                onChange={(event) => onParticipantChange(id, event.target.checked)} />
-              {index !== undefined && <span aria-hidden="true" className="split-member-color" style={{ backgroundColor: allocationColor(index) }} />}
-              <span>{name}</span>
-            </label>
-            {custom && index !== undefined && (
-              <div className="input-group input-group-sm split-value-field">
-                <input className="form-control" type="text" inputMode={custom.digits ? "decimal" : "numeric"}
-                  aria-label={`Share for ${name} (${unit})`} aria-describedby={error ? errorId : undefined}
-                  value={custom.entries[index].value} onChange={(event) => custom.onValuesChange([[id, event.target.value]])} />
-                <span className="input-group-text" aria-hidden="true">{unit}</span>
-              </div>
-            )}
-            {savedAmount !== undefined && (
-              <small className="split-saved-amount text-white-50">Saved share: <span>{savedAmount} {baseCurrency}</span></small>
-            )}
-          </div>
-        );
-      })}
+      {rows && (
+        <ul className="list-unstyled mb-0" role="list">
+          {rows.map(({ id, name }) => {
+            const checked = selected.has(id);
+            const index = entryIndexes.get(id);
+            const cash = checked ? cashFor?.(id) : undefined;
+            return (
+              <li key={id} className="split-member-row">
+                <label className="split-checkbox-row text-break">
+                  <input type="checkbox" className="form-check-input" checked={checked}
+                    onChange={(event) => onParticipantChange(id, event.target.checked)} />
+                  {index !== undefined && <span aria-hidden="true" className="split-member-color" style={{ backgroundColor: allocationColor(index) }} />}
+                  <span>{name}</span>
+                </label>
+                {checked && (
+                  <div className="split-member-allocation">
+                    {custom && index !== undefined && (
+                      <div className="input-group input-group-sm split-value-field">
+                        <input className="form-control" type="text" inputMode={custom.digits ? "decimal" : "numeric"}
+                          aria-label={`Share for ${name} (${unit})`} aria-describedby={error ? errorId : undefined}
+                          value={custom.entries[index].value} onChange={(event) => custom.onValuesChange([[id, event.target.value]])} />
+                        <span className="input-group-text" aria-hidden="true">{unit}</span>
+                      </div>
+                    )}
+                    {cashFor && (
+                      <strong className="split-cash-amount">
+                        {cash === undefined
+                          ? <><span aria-hidden="true">—</span><span className="visually-hidden">Cash share unavailable</span></>
+                          : `${estimatedCash ? "≈ " : ""}${cash} ${cashCurrency}`}
+                      </strong>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {rows && error && <p id={errorId} className="split-error small mt-2 mb-0" role="alert">{error}</p>}
       {rows && custom?.onEvenSplit && (
         <button type="button" className="btn btn-outline-light btn-sm touch-target-btn mt-2" onClick={custom.onEvenSplit}>Split evenly</button>

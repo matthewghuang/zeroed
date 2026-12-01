@@ -102,13 +102,16 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
                     ) : members === null ? (
                         <p className="text-white-50" role="status">Loading group members…</p>
                     ) : (
-                        <ul className="list-unstyled d-flex flex-column gap-2 mb-0">
+                        <ul aria-label="Split breakdown" role="list" className="list-unstyled d-flex flex-column gap-2 mb-0">
                             {expense.splits?.map((split) => {
                                 const member = members.find((member) => member.id === split.userId);
                                 return (
                                     <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
                                         <span className="text-break">{member ? memberLabel(member.email, currentUserEmail) : 'Unknown Member'}</span>
-                                        <strong className="flex-shrink-0">{split.amount} {expense.baseCurrency}</strong>
+                                        <span className="d-flex align-items-baseline gap-2 flex-shrink-0">
+                                            {expense.splitType === 'percentage' && <span className="text-white-50">{split.value}%</span>}
+                                            <strong>{split.amount} {expense.baseCurrency}</strong>
+                                        </span>
                                     </li>
                                 );
                             })}
