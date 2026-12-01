@@ -6,7 +6,6 @@ import java.time.LocalDate;
 import java.util.Currency;
 
 import com.zeroed.app.models.Payment;
-import com.zeroed.app.models.User;
 
 public record PaymentResponse(Long id, Long groupId, GroupMemberResponse sender, GroupMemberResponse recipient,
                               String amount, String currency, String baseCurrency, String convertedAmount,
@@ -14,15 +13,12 @@ public record PaymentResponse(Long id, Long groupId, GroupMemberResponse sender,
     public static PaymentResponse from(Payment payment) {
         String base = payment.getGroup().getBaseCurrency();
         int baseExponent = Currency.getInstance(base).getDefaultFractionDigits();
-        return new PaymentResponse(payment.getId(), payment.getGroup().getId(), profile(payment.getSender()),
-                profile(payment.getRecipient()), format(payment.getAmountMinor(), payment.getCurrencyExponent()),
-                payment.getCurrency(), base, format(payment.getConvertedAmountMinor(), baseExponent),
+        return new PaymentResponse(payment.getId(), payment.getGroup().getId(),
+                GroupMemberResponse.from(payment.getSender()), GroupMemberResponse.from(payment.getRecipient()),
+                format(payment.getAmountMinor(), payment.getCurrencyExponent()), payment.getCurrency(), base,
+                format(payment.getConvertedAmountMinor(), baseExponent),
                 payment.getExchangeRate().stripTrailingZeros().toPlainString(), payment.getRateDate(),
                 payment.getDate(), payment.getNote(), payment.getCreatedAt());
-    }
-
-    private static GroupMemberResponse profile(User user) {
-        return new GroupMemberResponse(user.getId(), user.getEmail());
     }
 
     private static String format(long amount, int exponent) {

@@ -1,17 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import axios from "axios";
-import api, { type Expense, type ExpenseSplitType } from "../api";
+import api, { type Expense, type ExpenseSplitType, type MemberProfile } from "../api";
 import currencies from "../currencies";
 import { DEFAULT_EXPENSE_CATEGORY, expenseCategories, type ExpenseCategory } from "../expenseCategories";
 import { cashConversion, currencyDigits, evenShare, previewCashShares, rescaleAmount, splitUnits, splitValue } from "../expenseSplits";
 import ExpenseSplitFields from "./ExpenseSplitFields";
 import LoginNotif from "./ErrorNotif";
 import memberLabel from "../memberLabel";
-
-interface Member {
-  id: number;
-  email: string;
-}
 
 type Quote = Pick<Expense, "baseCurrency" | "convertedAmount" | "exchangeRate" | "rateDate" | "amount" | "currency">;
 const PERCENTAGE_DIGITS = 4;
@@ -27,15 +22,15 @@ function requestError(error: unknown, fallback: string) {
 interface ExpenseFormProps {
   groupId: number;
   baseCurrency: string;
-  members: Member[] | null;
+  members: MemberProfile[] | null;
   membersError?: string;
-  currentUserEmail: string | null;
+  currentUserId: number | null;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
   onExpenseDeleted?: (expenseId: number) => void;
 }
 
-function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated, onExpenseDeleted }: ExpenseFormProps) {
+function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserId, expense, onExpenseCreated, onExpenseDeleted }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
   const title = description.trim();
   const isEditing = expense !== null;
@@ -69,7 +64,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     splitValues?: Partial<Record<Exclude<ExpenseSplitType, "equal">, Map<number, string>>>;
   }>(() => ({ groupId }));
   const paidByUserId = memberSelection.paidBy ?? expense?.paidBy.id
-    ?? members?.find((member) => member.email === currentUserEmail)?.id ?? "";
+    ?? members?.find((member) => member.id === currentUserId)?.id ?? "";
   const defaultParticipantIds = useMemo(
     () => expense?.splits.map((split) => split.userId) ?? members?.map((member) => member.id) ?? [],
     [expense, members],
@@ -79,9 +74,9 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const selected = new Set(participantIds);
   const currentIds = new Set(members?.map(({ id }) => id));
   const rows = members && [
-    ...members.map(({ id, email }) => ({ id, name: memberLabel(email, currentUserEmail) })),
+    ...members.map((member) => ({ id: member.id, name: memberLabel(member, currentUserId) })),
     ...expense?.splits.filter(({ userId }) => !currentIds.has(userId)).map(({ userId }) =>
-      ({ id: userId, name: `Former member #${userId}` })) ?? [],
+      ({ id: userId, name: memberLabel({ id: userId, username: null }, currentUserId) })) ?? [],
   ];
   const selectedRows = rows?.filter(({ id }) => selected.has(id)) ?? [];
   const [quote, setQuote] = useState<Quote | null>(expense);
@@ -373,10 +368,10 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
                 onChange={(e) => setMemberSelection({ ...memberSelection, paidBy: e.target.value ? Number(e.target.value) : "" })}>
                 <option value="">Select member…</option>
                 {members?.map((member) => (
-                  <option key={member.id} value={member.id}>{memberLabel(member.email, currentUserEmail)}</option>
+                  <option key={member.id} value={member.id}>{memberLabel(member, currentUserId)}</option>
                 ))}
                 {expense && !members?.some((member) => member.id === expense.paidBy.id) && (
-                  <option value={expense.paidBy.id}>{memberLabel(expense.paidBy.email, currentUserEmail)} (former member)</option>
+                  <option value={expense.paidBy.id}>{memberLabel(expense.paidBy, currentUserId)} (former member)</option>
                 )}
               </select>
               <label htmlFor="paidBy" className="text-body-secondary">Paid by:</label>

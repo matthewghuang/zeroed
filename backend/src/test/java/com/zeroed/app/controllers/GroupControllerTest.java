@@ -160,13 +160,18 @@ class GroupControllerTest {
         User user = signedInUser();
         User member = mock(User.class);
         when(member.getId()).thenReturn(57L);
-        when(member.getEmail()).thenReturn("sam@example.com");
-        when(groupService.getGroupMembers(7L, user)).thenReturn(List.of(member));
+        when(member.getUsername()).thenReturn("sam");
+        User legacyMember = mock(User.class);
+        when(legacyMember.getId()).thenReturn(58L);
+        when(legacyMember.getUsername()).thenReturn(null);
+        when(groupService.getGroupMembers(7L, user)).thenReturn(List.of(member, legacyMember));
 
         var response = controller.getGroupMembers(7L, authentication());
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertEquals(List.of(new GroupMemberResponse(57L, "sam@example.com")), response.getBody());
+        assertEquals(List.of(
+                new GroupMemberResponse(57L, "sam"),
+                new GroupMemberResponse(58L, null)), response.getBody());
         verify(groupService).getGroupMembers(7L, user);
     }
 
@@ -196,20 +201,39 @@ class GroupControllerTest {
         User user = signedInUser();
         User member = mock(User.class);
         when(member.getId()).thenReturn(57L);
-        when(member.getEmail()).thenReturn("sam@example.com");
-        when(groupService.addGroupMember(7L, "sam@example.com", user)).thenReturn(member);
+        when(member.getUsername()).thenReturn("sam");
+        when(groupService.addGroupMember(7L, " SAM ", user)).thenReturn(member);
 
-        var response = controller.addGroupMember(7L, new AddGroupMemberRequest("sam@example.com"), authentication());
+        var response = controller.addGroupMember(7L, new AddGroupMemberRequest(" SAM "), authentication());
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
-        assertEquals(new GroupMemberResponse(57L, "sam@example.com"), response.getBody());
-        verify(groupService).addGroupMember(7L, "sam@example.com", user);
+        assertEquals(new GroupMemberResponse(57L, "sam"), response.getBody());
+        verify(groupService).addGroupMember(7L, " SAM ", user);
+    }
+
+    @Test
+    void addGroupMemberAcceptsUsernameJsonAndReturnsSafeProfile() throws Exception {
+        User currentUser = signedInUser();
+        User member = mock(User.class);
+        when(member.getId()).thenReturn(57L);
+        when(member.getUsername()).thenReturn("sam");
+        when(groupService.addGroupMember(7L, " SAM ", currentUser)).thenReturn(member);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(post("/api/groups/7/members")
+                        .principal(authentication())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\" SAM \"}"))
+                .andExpect(status().isCreated())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.id").value(57))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.username").value("sam"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.email").doesNotExist());
     }
 
     @ParameterizedTest
     @MethodSource("unauthorizedAuthentications")
     void addGroupMemberRejectsUnauthorizedAuthentication(Authentication authentication) {
-        var response = controller.addGroupMember(7L, new AddGroupMemberRequest("sam@example.com"), authentication);
+        var response = controller.addGroupMember(7L, new AddGroupMemberRequest("sam"), authentication);
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertNull(response.getBody());
@@ -220,7 +244,7 @@ class GroupControllerTest {
     void addGroupMemberRejectsSessionWhoseUserNoLongerExists() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
 
-        var response = controller.addGroupMember(7L, new AddGroupMemberRequest("sam@example.com"), authentication());
+        var response = controller.addGroupMember(7L, new AddGroupMemberRequest("sam"), authentication());
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertNull(response.getBody());
@@ -228,13 +252,13 @@ class GroupControllerTest {
     }
 
     @Test
-    void addGroupMemberRejectsInvalidEmailOverHttp() throws Exception {
+    void addGroupMemberRejectsInvalidUsernameOverHttp() throws Exception {
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         mvc.perform(post("/api/groups/7/members")
                         .principal(authentication())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"invalid-email\"}"))
+                        .content("{\"username\":\" \"}"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(userRepository, groupService);

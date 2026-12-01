@@ -25,15 +25,14 @@ interface GroupPageProps {
     onGroupsLoaded: (groups: Group[]) => void;
 }
 
-type CurrentUser = { email: string } | 'error' | null;
+type CurrentUser = MemberProfile | 'error' | null;
 
 function groupBalanceSummary(balance: GroupBalanceResult, currentUser: CurrentUser) {
     if (balance === 'error' || currentUser === 'error') return 'Balance unavailable';
     if (balance === null || currentUser === null) return null;
 
     const currency = balance.currencies[0];
-    const userId = balance.members.find((member) => member.email === currentUser.email)?.id;
-    const net = currency?.members.find((member) => member.userId === userId)?.net;
+    const net = currency?.members.find((member) => member.userId === currentUser.id)?.net;
     if (!currency || net === undefined) return 'Balance unavailable';
     if (Number(net) === 0) return 'Settled up!';
     if (net.startsWith('-')) return `You owe ${net.slice(1)} ${currency.currency}`;
@@ -107,7 +106,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const needsCurrentUser = (selectedGroupId !== undefined && !isCreatingGroup)
         || (isGroupsOverview && !loading && !errorMessage && Boolean(groups?.length))
         || ((isExpenseModalOpen || isPaymentModalOpen) && Boolean(groups?.length));
-    const currentUserEmail = currentUser && currentUser !== 'error' ? currentUser.email : null;
+    const currentUserId = currentUser && currentUser !== 'error' ? currentUser.id : null;
 
     const navigate = useNavigate();
 
@@ -189,9 +188,9 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     useEffect(() => {
         if (!needsCurrentUser || currentUser !== null) return;
         const controller = new AbortController();
-        api.get<string>('/api/auth/me', { signal: controller.signal, responseType: 'text' })
+        api.get<MemberProfile>('/api/auth/me', { signal: controller.signal })
             .then(({ data }) => {
-                if (!controller.signal.aborted) setCurrentUser({ email: data });
+                if (!controller.signal.aborted) setCurrentUser(data);
             }, () => {
                 if (!controller.signal.aborted) setCurrentUser('error');
             });
@@ -285,7 +284,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 members={members}
                                 membersError={membersError}
                                 balance={balance}
-                                currentUserEmail={currentUserEmail}
+                                currentUserId={currentUserId}
                                 onPay={(recipientId, trigger) => openPaymentModal(trigger, recipientId)}
                                 onOpenExpenseForm={() => {
                                     modalReturnFocusRef.current = addExpenseButtonRef.current;
@@ -312,7 +311,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 expenseId={expenseId}
                                 members={members}
                                 membersError={membersError}
-                                currentUserEmail={currentUserEmail}
+                                currentUserId={currentUserId}
                                 onBackToList={() => {
                                     if (location.state?.fromGroup === true) {
                                         navigate(-1);
@@ -330,7 +329,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     groups={groups ?? []}
                     initialGroupId={selectedGroup?.id ?? null}
                     initialMembers={members ?? undefined}
-                    currentUserEmail={currentUserEmail}
+                    currentUserId={currentUserId}
                     onClose={closeExpenseModal}
                     onExpenseCreated={(createdGroupId) => {
                         refreshTransactions(createdGroupId);

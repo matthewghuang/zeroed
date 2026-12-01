@@ -1,4 +1,9 @@
 package com.zeroed.app.dto;
 
-public record GroupMemberResponse(Long id, String email) {
+import com.zeroed.app.models.User;
+
+public record GroupMemberResponse(Long id, String username) {
+    public static GroupMemberResponse from(User user) {
+        return new GroupMemberResponse(user.getId(), user.getUsername());
+    }
 }

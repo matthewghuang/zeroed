@@ -7,7 +7,7 @@ The goal is to simplify shared expense management by automating calculations, tr
 ## Features
 
 - **Accounts & Authentication:** User registration, login, and Google OAuth.
-- **Group Management:** Create groups and invite members. Open a group to see its latest transactions first, with members alongside on desktop. Add expenses in a shareable modal.
+- **Group Management:** Create groups and add members by username. Open a group to see its latest transactions first, with members alongside on desktop. Add expenses in a shareable modal.
 - **Expense Splitting:** Split bills equally, by percentage, or by exact amount.
 - **Settlement Payments:** Record full or partial payments made to other group members. Use Pay on a suggested settlement you owe to prefill the recipient and amount. Recorded payments update balances and appear in the group's transaction history.
 - **Multi-Currency Support:** Lock Frankfurter daily reference rates per expense; track balances and settlement suggestions in the group's base currency.

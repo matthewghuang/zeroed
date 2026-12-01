@@ -54,13 +54,13 @@ class GroupServiceTest {
     private User targetUser;
 
     @Test
-    void addGroupMemberNormalizesEmailAndSavesMembership() {
+    void addGroupMemberNormalizesUsernameAndSavesMembership() {
         Group group = groupForMemberAddition();
-        when(userRepository.findByEmail("sam@example.com")).thenReturn(Optional.of(targetUser));
+        when(userRepository.findByUsername("sam")).thenReturn(Optional.of(targetUser));
         when(targetUser.getId()).thenReturn(57L);
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
-        assertEquals(targetUser, service.addGroupMember(7L, " SAM@example.com ", currentUser));
+        assertEquals(targetUser, service.addGroupMember(7L, " SAM ", currentUser));
 
         ArgumentCaptor<GroupMembership> captor = ArgumentCaptor.forClass(GroupMembership.class);
         verify(groupMembershipRepository).save(captor.capture());
@@ -71,26 +71,26 @@ class GroupServiceTest {
     @Test
     void addGroupMemberRejectsDuplicateMembership() {
         groupForMemberAddition();
-        when(userRepository.findByEmail("sam@example.com")).thenReturn(Optional.of(targetUser));
+        when(userRepository.findByUsername("sam")).thenReturn(Optional.of(targetUser));
         when(targetUser.getId()).thenReturn(57L);
         when(groupMembershipRepository.existsById(new GroupMembershipId(57L, 7L))).thenReturn(true);
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.addGroupMember(7L, "sam@example.com", currentUser));
+                () -> service.addGroupMember(7L, "sam", currentUser));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         verify(groupMembershipRepository, never()).save(any());
     }
 
     @Test
-    void addGroupMemberRejectsUnknownEmail() {
+    void addGroupMemberRejectsUnknownUsername() {
         groupForMemberAddition();
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("missing")).thenReturn(Optional.empty());
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.addGroupMember(7L, "missing@example.com", currentUser));
+                () -> service.addGroupMember(7L, "missing", currentUser));
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         verify(groupMembershipRepository, never()).save(any());

@@ -18,7 +18,7 @@ describe("Responsive forms and notifications", () => {
     vi.setSystemTime(new Date(2026, 10, 30, 23, 45));
     try {
       render(
-        <ExpenseForm groupId={1} baseCurrency="CAD" members={[]} currentUserEmail={null} expense={null} onExpenseCreated={vi.fn()} />,
+        <ExpenseForm groupId={1} baseCurrency="CAD" members={[]} currentUserId={null} expense={null} onExpenseCreated={vi.fn()} />,
       );
 
       expect(screen.getByLabelText("Expense date:")).toHaveValue("2026-11-30");
@@ -56,8 +56,8 @@ describe("Automatic expense categorization", () => {
   const categorizing = () => screen.queryByText("Categorizing…");
 
   function renderNewExpense() {
-    const user = { id: 1, email: "alice@example.com" };
-    render(<ExpenseForm groupId={1} baseCurrency="CAD" members={[user]} currentUserEmail={user.email}
+    const user = { id: 1, username: "alice" };
+    render(<ExpenseForm groupId={1} baseCurrency="CAD" members={[user]} currentUserId={user.id}
       expense={null} onExpenseCreated={vi.fn()} />);
   }
 

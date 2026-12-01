@@ -98,7 +98,7 @@ public class BalanceService {
     }
 
     private static void addProfile(Map<Long, GroupMemberResponse> roster, User user) {
-        roster.putIfAbsent(user.getId(), new GroupMemberResponse(user.getId(), user.getEmail()));
+        roster.putIfAbsent(user.getId(), GroupMemberResponse.from(user));
     }
 
     private static List<GroupBalanceResponse.Transfer> transfers(List<GroupMemberResponse> members,

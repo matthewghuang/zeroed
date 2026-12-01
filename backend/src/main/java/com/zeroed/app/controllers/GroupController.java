@@ -69,7 +69,7 @@ public class GroupController {
         }
 
         List<GroupMemberResponse> members = groupService.getGroupMembers(groupId, currentUser).stream()
-                .map(user -> new GroupMemberResponse(user.getId(), user.getEmail()))
+                .map(GroupMemberResponse::from)
                 .toList();
         return ResponseEntity.ok(members);
     }
@@ -88,9 +88,9 @@ public class GroupController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        User member = groupService.addGroupMember(groupId, request.email(), currentUser);
+        User member = groupService.addGroupMember(groupId, request.username(), currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new GroupMemberResponse(member.getId(), member.getEmail()));
+                .body(GroupMemberResponse.from(member));
     }
 
     @PostMapping
