@@ -29,7 +29,7 @@ type CurrentUser = { email: string } | 'error' | null;
 
 function groupBalanceSummary(balance: GroupBalanceResult, currentUser: CurrentUser) {
     if (balance === 'error' || currentUser === 'error') return 'Balance unavailable';
-    if (balance === null || currentUser === null) return 'Loading balance…';
+    if (balance === null || currentUser === null) return null;
 
     const currency = balance.currencies[0];
     const userId = balance.members.find((member) => member.email === currentUser.email)?.id;
@@ -45,7 +45,8 @@ function GroupCard({ group, currentUser, refreshKey }: {
     currentUser: CurrentUser;
     refreshKey: number;
 }) {
-    const balance = useGroupBalance(group.id, refreshKey);
+    const balance = useGroupBalance(group.id, refreshKey, 'keep-previous');
+    const summary = groupBalanceSummary(balance, currentUser);
     return (
         <li>
             <article className="h-100">
@@ -54,7 +55,11 @@ function GroupCard({ group, currentUser, refreshKey }: {
                         <h2 className="h4 group-card-title text-break mb-0">{group.name}</h2>
                         <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
                     </div>
-                    <p className="fw-semibold text-break mt-3 mb-0">{groupBalanceSummary(balance, currentUser)}</p>
+                    <p className="fw-semibold text-break mt-3 mb-0">
+                        {summary ?? (
+                            <span className="group-card-balance-placeholder" role="progressbar" aria-label="Loading balance" />
+                        )}
+                    </p>
                     <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-3 pt-3">
                         <span>View transactions</span>
                         <span className="group-card-arrow" aria-hidden="true">&rarr;</span>

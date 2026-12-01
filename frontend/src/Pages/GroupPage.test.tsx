@@ -291,11 +291,13 @@ describe("GroupPage responsive layout", () => {
     const user = userEvent.setup();
     const get = mockedApi.get.getMockImplementation()!;
     let roommatesNet = "0.00";
-    mockedApi.get.mockImplementation((url: string) =>
-      url === "/api/groups/2/balances"
-        ? Promise.resolve(cardBalanceResponse(sampleGroups[1], roommatesMembers, [roommatesNet, "0.00"]))
-        : get(url),
-    );
+    let releaseBalance!: () => void;
+    const refreshedBalance = new Promise<void>((resolve) => { releaseBalance = resolve; });
+    mockedApi.get.mockImplementation(async (url: string) => {
+      if (url !== "/api/groups/2/balances") return get(url);
+      if (roommatesNet !== "0.00") await refreshedBalance;
+      return cardBalanceResponse(sampleGroups[1], roommatesMembers, [roommatesNet, "0.00"]);
+    });
     renderGroupRoute("/groups", 375);
     await screen.findByRole("heading", { name: "Groups" });
     const roommatesCard = within(screen.getByRole("link", { name: /Roommates/ }));
@@ -346,6 +348,10 @@ describe("GroupPage responsive layout", () => {
     expect(mockedApi.post).toHaveBeenCalledWith("/api/groups/2/expenses", expect.objectContaining({
       description: "Train tickets", amount: "20", currency: "EUR", paidByUserId: 10, participantIds: [10, 12],
     }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add expense" })).not.toBeInTheDocument());
+    expect(roommatesCard.getByText("Settled up!")).toBeVisible();
+    expect(roommatesCard.queryByRole("progressbar")).not.toBeInTheDocument();
+    releaseBalance();
     expect(await roommatesCard.findByText("You're owed 12.50 USD")).toBeVisible();
   });
 
@@ -409,10 +415,14 @@ describe("GroupPage responsive layout", () => {
     const weekend = { id: 4, name: "Weekend", baseCurrency: "EUR" };
     const groups = [...sampleGroups, lunch, weekend];
     const get = mockedApi.get.getMockImplementation()!;
+    let releaseBalance!: () => void;
+    const pendingBalance = new Promise<void>((resolve) => { releaseBalance = resolve; });
     mockedApi.get.mockImplementation(async (url: string) => {
       switch (url) {
         case "/api/groups": return { data: groups };
-        case "/api/groups/1/balances": return cardBalanceResponse(roadTrip, roadTripMembers, ["18.75", "-18.75"]);
+        case "/api/groups/1/balances":
+          await pendingBalance;
+          return cardBalanceResponse(roadTrip, roadTripMembers, ["18.75", "-18.75"]);
         case "/api/groups/2/balances": return cardBalanceResponse(roommates, roommatesMembers, ["9.20", "-9.20"]);
         case "/api/groups/3/balances":
           return cardBalanceResponse(lunch, [...roadTripMembers, roommatesMembers[1]], ["500", "0", "-500"]);
@@ -424,7 +434,12 @@ describe("GroupPage responsive layout", () => {
 
     const list = within(await screen.findByRole("list", { name: "Groups" }));
     const card = (name: RegExp) => within(list.getByRole("link", { name }));
-    expect(await card(/Road Trip/).findByText("You owe 18.75 CAD")).toBeVisible();
+    const roadTripCard = card(/Road Trip/);
+    expect(roadTripCard.getByRole("progressbar", { name: "Loading balance" })).toBeInTheDocument();
+    expect(roadTripCard.queryByText(/Loading balance/)).not.toBeInTheDocument();
+    releaseBalance();
+    expect(await roadTripCard.findByText("You owe 18.75 CAD")).toBeVisible();
+    expect(roadTripCard.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(await card(/Roommates/).findByText("You're owed 9.20 USD")).toBeVisible();
     expect(await card(/Lunch Club/).findByText("Settled up!")).toBeVisible();
     expect(await card(/Weekend/).findByText("Balance unavailable")).toBeVisible();
