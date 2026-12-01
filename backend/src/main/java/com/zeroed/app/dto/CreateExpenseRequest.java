@@ -2,7 +2,6 @@ package com.zeroed.app.dto;
 
 import java.time.LocalDate;
 import java.util.Currency;
-import java.util.List;
 import java.util.Map;
 
 import com.zeroed.app.exceptions.ExpenseRequestException;
@@ -11,7 +10,7 @@ import com.zeroed.app.models.ExpenseCategory;
 import tools.jackson.databind.JsonNode;
 
 public record CreateExpenseRequest(String description, String category, long amountMinor, Currency currency,
-                                   LocalDate date, Long paidByUserId, List<Long> participantIds) {
+                                   LocalDate date, Long paidByUserId, ExpenseSplitRequest split) {
     // Parse explicitly: JSON numbers/booleans must never be coerced into money strings or IDs.
     public static CreateExpenseRequest from(JsonNode body) {
         if (body == null || !body.isObject()) {
@@ -27,9 +26,8 @@ public record CreateExpenseRequest(String description, String category, long amo
         LocalDate date = body.has("date") ? ExpenseRequestValidation.date(body.get("date"), errors) : null;
         Long payer = body.has("paidByUserId")
                 ? ExpenseRequestValidation.paidByUserId(body.get("paidByUserId"), errors) : null;
-        List<Long> ids = body.has("participantIds")
-                ? ExpenseRequestValidation.participantIds(body.get("participantIds"), errors) : null;
+        ExpenseSplitRequest split = ExpenseSplitRequest.from(body, errors);
         ExpenseRequestValidation.throwIfInvalid(errors);
-        return new CreateExpenseRequest(description, category, amountMinor, currency, date, payer, ids);
+        return new CreateExpenseRequest(description, category, amountMinor, currency, date, payer, split);
     }
 }

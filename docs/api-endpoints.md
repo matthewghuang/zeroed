@@ -180,6 +180,8 @@ Each expense carries its original ISO 4217 currency and amount, plus its group's
 }
 ```
 
+`splitType` is `equal`, `percentage`, or `exact`. Entries in `splits` are sorted by `userId`. Each entry's `amount` is the allocated amount in the **group base currency**. Custom split entries also return `value` as a decimal string: the percentage or exact amount in the expense currency. Exact values use the expense currency's precision.
+
 ### `POST /api/expenses/classify`
 
 Signed-in users may send `{ "title": "Museum tickets" }` to get a suggestion such as `{ "category": "Entertainment" }`. The title must not be blank and must be at most 200 characters. The endpoint does not save an expense.
@@ -205,8 +207,6 @@ Same request/response as creation preview, restricted to the expense creator whi
 
 ### `POST /api/groups/{groupId}/expenses`
 
-NOTE: Custom splitting is currently not supported. It will come in a later iteration.
-
 ```json
 {
   "description": "Museum tickets",
@@ -226,10 +226,19 @@ NOTE: Custom splitting is currently not supported. It will come in a later itera
 | `amount`         | yes      | Exact decimal string with 1–9 integer digits and up to the currency's ISO 4217 minor-unit exponent in fractional digits (no decimal point for exponent 0); strictly positive. Missing fractional digits are zero-padded, never rounded; excess fractional digits are rejected. |
 | `currency`       | yes      | Uppercase ISO 4217 code recognized by Java's `Currency` with a minor-unit exponent from 0 through 4. Codes without a defined minor unit, including `XXX` and `XTS`, are unsupported. |
 | `date`           | no       | Valid `YYYY-MM-DD`; defaults to the current UTC date. Future dates are allowed (pre-logging a planned expense).                                                                      |
-| `paidByUserId`   | no       | Integer user ID; must be a current member of the group. Defaults to the authenticated creator when omitted. Independent of `participantIds`: the payer need not appear in the split. |
-| `participantIds` | no       | Non-empty array of unique integers; each must be a current member of the group; at most the current member count. When omitted, all current group members participate. Explicit `null` and empty arrays are invalid. The payer may appear or not appear. |
+| `paidByUserId`   | no       | Integer user ID; must be a current member of the group. Defaults to the authenticated creator when omitted. The payer need not participate. |
+| `splitType`      | no       | `equal` (default), `percentage`, or `exact`. |
+| `participantIds` | no       | Equal only. Non-empty array of unique integer user IDs, all current group members. When omitted, all current group members participate. |
+| `splits`         | custom only | Required for custom splits. Non-empty array of `{"userId": 42, "value": "60"}` entries. IDs must be unique integers and current group members. Do not send `participantIds` with custom splits. |
 
-Equal splits use **base-currency** minor units after rounding the converted total. Participants are sorted by ascending user ID; each receives `convertedAmountMinor / participantCount`, and the first `convertedAmountMinor % participantCount` participants receive one additional minor unit. Split amounts always sum exactly to `convertedAmount`, not the original amount; zero shares and a zero converted total are allowed. Responses list splits in this same order.
+`value` must be a nonnegative decimal string. It must have 1–9 integer digits, without signs, spaces, or exponents.
+
+| Split type   | Value rules |
+| ------------ | ----------- |
+| `percentage` | Up to four fractional digits. Values must sum to exactly `100`. |
+| `exact`      | Up to the expense currency's fractional precision. Values must sum to the original `amount`, not `convertedAmount`. |
+
+All allocations sum to `convertedAmount` in base-currency minor units. Equal splits divide the converted total evenly and give any remaining minor units to the lowest user IDs. Percentage splits apply their shares to the rounded converted total. Exact splits convert the original shares using the locked exchange rate without rounding each share separately. For custom splits, the server takes the whole minor units of each share, then gives remaining minor units to the shares with the largest fractional remainders, breaking ties by ascending user ID. Zero shares and a zero converted total are allowed.
 
 Only omitted optional fields receive defaults. Explicit `null` values are invalid. Money must be a JSON string; IDs must be JSON integers, not strings or fractional numbers. Expense creation requires group membership even for admins.
 
@@ -279,7 +288,7 @@ Errors: `401` when not signed in; `404` when the expense does not exist, is dele
 
 Edit an existing expense. **Only the creator (`createdBy`) may edit**; any other group member receives `403 Forbidden`.
 
-Editable fields: `description`, `category`, `amount`, `date`, `paidByUserId`, `participantIds`, `currency`. The body must contain at least one of them. Non-object or empty bodies, explicit `null` values, unknown or immutable fields, and invalid values are rejected with `400` using the same structured error representation as expense creation. Unknown or immutable fields use `unsupported_field`; other validation errors use `validation_failed`. The payer is changed by sending `paidByUserId`.
+Editable fields: `description`, `category`, `amount`, `date`, `paidByUserId`, `participantIds`, `currency`, `splitType`, `splits`. The body must contain at least one of them. Non-object or empty bodies, explicit `null` values, unknown or immutable fields, and invalid values are rejected with `400` using the same structured error representation as expense creation. Unknown or immutable fields use `unsupported_field`; other validation errors use `validation_failed`. The payer is changed by sending `paidByUserId`.
 
 Request:
 
@@ -297,10 +306,11 @@ Request:
 Semantics:
 
 - Provided fields replace the stored values; omitted fields keep their current values.
-- `participantIds`, when present, replaces the entire participant set (not a merge) and must contain only current group members. When omitted, stored participants remain unchanged, including former members.
+- For equal splits, `participantIds` replaces the participant set. For custom splits, `splits` replaces all participants and values. Explicit sets must reference only current group members. Omitted participants are retained, including former members.
+- Omitting `splitType` keeps the current type. To switch to a different custom type, send its `splitType` and a complete `splits` array. To switch to `equal`, send `"splitType": "equal"` and optionally `participantIds`. If omitted, the existing participants are kept and their custom values are removed.
 - `paidByUserId`, when present, replaces the payer and is validated the same way as on creation: it must reference a current member of the group, including the creator's own ID when they paid. When it is omitted, the stored `paidBy` is kept as-is and is not revalidated against current membership, so an expense whose payer later left the group still credits that user in balances.
 - Supplied `amount` is validated against the effective original currency (supplied `currency`, or stored currency when omitted). A currency-only change retains the numeric original amount and rescales minor units exactly: CAD `"10.00"` becomes JPY `"10"`, but `"10.01"` cannot become JPY without a replacement amount.
-- Amount-only changes reuse the stored rate/date. Changing the original currency obtains a new latest rate and converted total; changing it to the base currency uses `1` without an API call. Other edits do not refresh rates. Amount, currency, or participant changes recalculate equal shares from the converted total with the ascending-user-ID remainder rule. Provider failures return `503`; all parent/conversion/split changes roll back together.
+- Amount-only changes reuse the stored rate/date. Changing the original currency obtains a new latest rate and converted total; changing it to the base currency uses `1` without an API call. Other edits do not refresh rates. Amount, currency, or split changes recalculate the allocated shares. Exact splits require replacement `splits` if the retained values do not sum to the new original total or cannot be represented in its currency. Provider failures return `503`; all parent/conversion/split changes roll back together.
 - `id`, `groupId`, `createdBy`, and `createdAt` never change. Every successful patch advances `updatedAt`; expense timestamps use database-compatible microsecond precision.
 - Concurrent edits and deletions serialize on the expense row. Non-members receive `404` before creator checks; another member, including an admin or the payer, receives `403`.
 
@@ -308,7 +318,7 @@ Response: `200 OK` with the updated expense representation.
 
 Error behavior:
 
-- `400 Bad Request` — empty body, unknown/immutable field, or field-rule violation, including a `paidByUserId` or `participantIds` entry that is not a current group member.
+- `400 Bad Request` — empty body, unknown/immutable field, or field-rule violation, including a supplied payer or split participant who is not a current group member.
 - `401 Unauthorized` — not signed in.
 - `403 Forbidden` — caller is a member of the expense's group but is not its creator.
 - `404 Not Found` — expense does not exist, is already deleted, or the caller is not a member of its group.
@@ -393,7 +403,7 @@ Returns the group's expense and payment history in one array. Each entry is eith
 
 Balances are derived on demand from surviving expenses and recorded settlement payments. New payments, expense edits, and expense deletions are reflected on the next read. Balances and suggested transfers are not stored.
 
-For each expense, the payer (`paidBy`) is credited the stored converted total in the group's base currency and each stored split debits its participant in that same currency. The creator is not credited unless they are also the payer. Stored shares are authoritative; neither conversion nor equal shares are recalculated during balance reads.
+For each expense, the payer (`paidBy`) is credited the stored converted total in the group's base currency and each stored split debits its participant in that same currency. The creator is not credited unless they are also the payer. Stored shares are authoritative; balances do not recalculate conversions or shares.
 
 `paid`, `owed`, and `net` are exact decimal strings at the **group base currency's** ISO 4217 exponent. `paid` and `owed` are expense-only totals. `net = paid - owed + payments sent - payments received`: positive is receivable, negative is payable. Payments use their stored converted amount. Arithmetic uses integer minor units and aggregate totals are not limited by an individual expense's amount limit.
 

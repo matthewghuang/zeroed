@@ -19,7 +19,8 @@ import tools.jackson.databind.JsonNode;
 
 final class ExpenseRequestValidation {
     private static final Set<String> FIELDS = Set.of(
-            "description", "category", "amount", "currency", "date", "paidByUserId", "participantIds");
+            "description", "category", "amount", "currency", "date", "paidByUserId",
+            "participantIds", "splitType", "splits");
     // Exactly three uppercase ASCII letters; supported ISO 4217 codes are checked separately.
     private static final Pattern CURRENCY_CODE = Pattern.compile("[A-Z]{3}");
     // YYYY-MM-DD shape; LocalDate.parse checks calendar validity.

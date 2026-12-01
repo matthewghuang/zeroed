@@ -6,6 +6,8 @@ export interface MemberProfile {
   email: string;
 }
 
+export type ExpenseSplitType = "equal" | "percentage" | "exact";
+
 export interface Expense {
   id: number;
   groupId: number;
@@ -20,7 +22,8 @@ export interface Expense {
   date: string;
   paidBy: { id: number; email: string };
   createdBy: { id: number; email: string };
-  splits: { userId: number; amount: string }[];
+  splitType: ExpenseSplitType;
+  splits: { userId: number; amount: string; value?: string }[];
 }
 
 export interface Payment {
