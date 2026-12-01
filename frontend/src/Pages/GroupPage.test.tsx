@@ -11,6 +11,7 @@ vi.mock("../api", () => ({
     get: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
+    delete: vi.fn(),
   },
 }));
 
@@ -83,6 +84,7 @@ describe("GroupPage responsive layout", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedApi.post.mockReset();
+    mockedApi.delete.mockReset();
     mockedApi.get.mockImplementation(async (url: string) => {
       if (url === "/api/auth/me") return { data: "alice@example.com" };
       if (url === "/api/groups") return { data: sampleGroups };
@@ -268,6 +270,7 @@ describe("GroupPage responsive layout", () => {
     await user.click(within(bottomNav).getByRole("button", { name: "Add Expense" }));
 
     const dialog = screen.getByRole("dialog", { name: "Add expense" });
+    expect(within(dialog).queryByRole("button", { name: "Delete Expense" })).not.toBeInTheDocument();
     const groupSelect = within(dialog).getByLabelText("Group") as HTMLSelectElement;
     expect(groupSelect.value).toBe("1");
     expect(await within(dialog).findByLabelText("bob@example.com")).toBeInTheDocument();
@@ -535,6 +538,87 @@ describe("GroupPage responsive layout", () => {
     expect(await screen.findByText("Category: Travel")).toBeVisible();
   });
 
+  it("deletes only after confirmation and refreshes the ledger and settlements on return", async () => {
+    const user = userEvent.setup();
+    let releaseCsrf!: () => void;
+    const csrf = new Promise<void>((resolve) => { releaseCsrf = resolve; });
+    let expenses = roadTripExpenses;
+    const get = mockedApi.get.getMockImplementation()!;
+    mockedApi.get.mockImplementation(async (url) => {
+      if (url === "/api/auth/csrf") {
+        await csrf;
+        return { data: null };
+      }
+      if (url === "/api/groups/1/transactions") return { data: expenseTransactions(expenses) };
+      if (url === "/api/groups/1/balances" && expenses.includes(latestExpense)) {
+        return balanceResponse(sampleGroups[0], [
+          { from: roadTripMembers[0], to: roadTripMembers[1], amount: "30.00" },
+        ]);
+      }
+      return get(url);
+    });
+    mockedApi.delete.mockImplementationOnce(async (url) => {
+      expenses = expenses.filter(({ id }) => url !== `/api/expenses/${id}`);
+      return { status: 204 };
+    });
+    const router = renderGroupRoute("/groups/1", 1280);
+
+    const ledger = await screen.findByRole("list", { name: "Transactions" });
+    const settlements = screen.getByRole("region", { name: "Suggested settlements" });
+    expect(await within(settlements).findByText("bob@example.com pays You")).toBeVisible();
+    await user.click(await within(ledger).findByRole("link", { name: /Train tickets/ }));
+    await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
+
+    await user.click(screen.getByRole("button", { name: "Delete Expense" }));
+    expect(screen.getByRole("button", { name: "Confirm Delete" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Confirm Delete" })).not.toBeInTheDocument();
+    expect(mockedApi.get).not.toHaveBeenCalledWith("/api/auth/csrf");
+    expect(mockedApi.delete).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Delete Expense" }));
+    await user.click(screen.getByRole("button", { name: "Confirm Delete" }));
+    const pendingDelete = screen.getByRole("button", { name: "Deleting..." });
+    expect(pendingDelete).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.click(pendingDelete);
+    expect(mockedApi.get.mock.calls.filter(([url]) => url === "/api/auth/csrf")).toEqual([["/api/auth/csrf"]]);
+    expect(mockedApi.delete).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
+
+    await act(() => { releaseCsrf(); });
+    expect(mockedApi.delete).toHaveBeenCalledExactlyOnceWith("/api/expenses/21");
+    const updatedLedger = await screen.findByRole("list", { name: "Transactions" });
+    expect(router.state.location.pathname).toBe("/groups/1");
+    expect(await within(updatedLedger).findByRole("link", { name: /Hotel deposit/ })).toBeVisible();
+    expect(within(updatedLedger).queryByRole("link", { name: /Train tickets/ })).not.toBeInTheDocument();
+    expect(await within(screen.getByRole("region", { name: "Suggested settlements" }))
+      .findByText("Everyone is settled.")).toBeVisible();
+  });
+
+  it("keeps the expense draft after a failed deletion and allows a retry from a direct URL", async () => {
+    const user = userEvent.setup();
+    mockedApi.delete.mockRejectedValueOnce(new Error("Network unavailable")).mockResolvedValueOnce({ status: 204 });
+    const router = renderGroupRoute("/groups/1/expenses/21", 1280);
+
+    await user.click(await screen.findByRole("button", { name: "Edit Expense" }));
+    const description = screen.getByRole("textbox", { name: "Description:" });
+    await user.type(description, " (draft)");
+    await user.click(screen.getByRole("button", { name: "Delete Expense" }));
+    await user.click(screen.getByRole("button", { name: "Confirm Delete" }));
+
+    expect(await screen.findByText("Expense could not be deleted.")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/groups/1/expenses/21");
+    expect(description).toHaveValue("Train tickets (draft)");
+    expect(screen.queryByRole("button", { name: "Confirm Delete" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete Expense" }));
+    await user.click(screen.getByRole("button", { name: "Confirm Delete" }));
+    expect(await screen.findByRole("list", { name: "Transactions" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/groups/1");
+    expect(mockedApi.delete).toHaveBeenCalledTimes(2);
+  });
+
   it("hides Edit Expense from the payer when another member created the expense", async () => {
     const get = mockedApi.get.getMockImplementation()!;
     const expense = { ...latestExpense, createdBy: roadTripMembers[0] };
@@ -545,6 +629,7 @@ describe("GroupPage responsive layout", () => {
 
     expect(await screen.findByRole("heading", { name: "Train tickets" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Edit Expense" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete Expense" })).not.toBeInTheDocument();
   });
 
   it("does not show an expense under a different group", async () => {
