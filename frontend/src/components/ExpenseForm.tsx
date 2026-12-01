@@ -28,12 +28,15 @@ interface ExpenseFormProps {
   currentUserEmail: string | null;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
+  onExpenseDeleted: (expenseId: number) => void;
 }
 
-function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated }: ExpenseFormProps) {
+function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated, onExpenseDeleted }: ExpenseFormProps) {
   const [description, setDescription] = useState(expense?.description ?? "");
   const title = description.trim();
   const isEditing = expense !== null;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const categoryId = useId();
   const [selectedCategory, setSelectedCategory] = useState<ExpenseCategory>();
   const [suggestion, setSuggestion] = useState<{ title: string; category: ExpenseCategory }>();
@@ -175,6 +178,22 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     }
   };
 
+  const handleDelete = async () => {
+    if (!expense || deleting) return;
+    try {
+      setDeleting(true);
+      setErrorMessage("");
+      await api.get("/api/auth/csrf");
+      await api.delete(`/api/expenses/${expense.id}`);
+      onExpenseDeleted(expense.id);
+    } catch (error:unknown) {
+      setErrorMessage(requestError(error, "Expense could not be deleted."));
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <div className="group-container zeroed-form-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto" style={{ maxHeight: "100%" }}>
       <form onSubmit={handleForm}>
@@ -272,6 +291,39 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
             {expense ? "Save Changes" : "Create Expense"}
           </button>
         </div>
+        {expense && (
+          <div className="d-grid d-sm-flex justify-content-sm-center mt-3 mb-3">
+            {!confirmDelete ? (
+              <button
+                type="button"
+                className="btn btn-outline-danger touch-target-btn"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete Expense
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-danger touch-target-btn"
+                  disabled={deleting}
+                  onClick={handleDelete}
+                >
+                  {deleting ? "Deleting..." : "Confirm Delete"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary touch-target"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {errorMessage && <LoginNotif message={errorMessage} />}
       </form>
     </div>
