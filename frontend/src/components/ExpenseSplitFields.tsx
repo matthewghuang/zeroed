@@ -26,7 +26,7 @@ interface SplitFieldsProps {
   cashFor?: (id: number) => string | undefined;
   estimatedCash: boolean;
   custom: {
-    entries: { userId: number; value: string }[];
+    entries: { userId: number; value: string; placeholder?: string }[];
     units: number[] | null;
     total: number;
     digits: number;
@@ -39,10 +39,11 @@ interface SplitFieldsProps {
 
 export default function ExpenseSplitFields({ type, currency, cashCurrency, rows, membersError, selected, error, cashFor, estimatedCash, custom, onTypeChange, onParticipantChange }: SplitFieldsProps) {
   const typeId = useId();
+  const hintId = useId();
   const errorId = useId();
   const unit = type === "percentage" ? "%" : currency;
   const hint = type === "percentage" ? "Shares must add up to 100%."
-    : `Shares must add up to the expense amount in ${currency}.`;
+    : `Blank shares split the remaining amount in ${currency} evenly.`;
   const entryIndexes = new Map(custom?.entries.map(({ userId }, index) => [userId, index]));
 
   return (
@@ -61,7 +62,7 @@ export default function ExpenseSplitFields({ type, currency, cashCurrency, rows,
         : <p className="text-white-50 mb-0" role="status">Loading group members…</p>)}
       {rows && custom && (
         <>
-          <p className="small text-white-50 mb-1">{hint}</p>
+          <p id={hintId} className="small text-white-50 mb-1">{hint}</p>
           <AllocationBar names={rows.filter((row) => selected.has(row.id)).map((row) => row.name)}
             units={custom.units} total={custom.total} digits={custom.digits} colorFor={allocationColor}
             step={type === "percentage" ? 10 ** custom.digits : undefined}
@@ -77,6 +78,7 @@ export default function ExpenseSplitFields({ type, currency, cashCurrency, rows,
           {rows.map(({ id, name }) => {
             const checked = selected.has(id);
             const index = entryIndexes.get(id);
+            const entry = index === undefined ? undefined : custom?.entries[index];
             const cash = checked ? cashFor?.(id) : undefined;
             return (
               <li key={id} className="split-member-row">
@@ -88,11 +90,11 @@ export default function ExpenseSplitFields({ type, currency, cashCurrency, rows,
                 </label>
                 {checked && (
                   <div className="split-member-allocation">
-                    {custom && index !== undefined && (
+                    {custom && entry && (
                       <div className="input-group input-group-sm split-value-field">
                         <input className="form-control" type="text" inputMode={custom.digits ? "decimal" : "numeric"}
-                          aria-label={`Share for ${name} (${unit})`} aria-describedby={error ? errorId : undefined}
-                          value={custom.entries[index].value} onChange={(event) => custom.onValuesChange([[id, event.target.value]])} />
+                          aria-label={`Share for ${name} (${unit})`} aria-describedby={error ? errorId : type === "exact" ? hintId : undefined}
+                          value={entry.value} placeholder={entry.placeholder} onChange={(event) => custom.onValuesChange([[id, event.target.value]])} />
                         <span className="input-group-text" aria-hidden="true">{unit}</span>
                       </div>
                     )}

@@ -100,22 +100,49 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const digits = splitType === "exact" ? currencyPrecision : splitType === "percentage" ? PERCENTAGE_DIGITS : 0;
   const exactAmount = splitType === "exact" ? splitUnits(amount, digits) : null;
   const expectedTotal = splitType === "exact" ? exactAmount : splitType === "percentage" ? PERCENTAGE_TOTAL : null;
-  const makeEvenValue = (index: number) => expectedTotal === null ? ""
-    : splitValue(evenShare(expectedTotal, selectedRows.length, index), digits, splitType === "exact");
+  const evenInput = (index: number) => splitType === "exact" ? ""
+    : splitValue(evenShare(PERCENTAGE_TOTAL, selectedRows.length, index), PERCENTAGE_DIGITS);
   const draft = splitType === "equal" ? undefined : memberSelection.splitValues?.[splitType];
-  const entries = splitType === "equal" ? [] : selectedRows.map(({ id }, index) => {
+  const entries: { userId: number; value: string; placeholder?: string }[] = splitType === "equal" ? [] : selectedRows.map(({ id }, index) => {
     let saved = typeChanged ? undefined : savedSplits.get(id)?.value;
     if (saved !== undefined && splitType === "exact" && currency !== expense?.currency) {
       saved = rescaleAmount(saved, digits);
     }
-    return { userId: id, value: draft?.get(id) ?? saved ?? (draft || (!typeChanged && expense) ? "0" : makeEvenValue(index)) };
+    const value = draft?.get(id) ?? saved ?? (splitType === "percentage" && (draft || (!typeChanged && expense)) ? "0" : evenInput(index));
+    return { userId: id, value };
   });
   const parsed = entries.map(({ value }) => splitUnits(value, digits));
+  if (exactAmount !== null) {
+    let remaining = exactAmount;
+    let blanks = 0;
+    for (let index = 0; index < entries.length; index++) {
+      if (entries[index].value === "") {
+        blanks++;
+      } else {
+        const units = parsed[index];
+        if (units === null) {
+          remaining = -1;
+          break;
+        }
+        remaining -= units;
+      }
+    }
+    if (remaining >= 0 && blanks > 0) {
+      let blankIndex = 0;
+      for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
+        if (entry.value !== "") continue;
+        const units = evenShare(remaining, blanks, blankIndex++);
+        parsed[index] = units;
+        entry.placeholder = splitValue(units, digits, true);
+      }
+    }
+  }
   const units = parsed.every((value) => value !== null) ? parsed : null;
   const total = units?.reduce((sum, value) => sum + value, 0) ?? 0;
   const customValid = units !== null && total > 0 && total === expectedTotal;
-  const replaceCustom = splitType !== "equal" && (typeChanged || participantsChanged || entries.some(({ userId, value }) =>
-    splitUnits(value, 4) !== splitUnits(savedSplits.get(userId)?.value ?? "", 4)));
+  const replaceCustom = splitType !== "equal" && (typeChanged || participantsChanged || entries.some(({ userId, value, placeholder }) =>
+    splitUnits(placeholder ?? value, 4) !== splitUnits(savedSplits.get(userId)?.value ?? "", 4)));
   const replaceEqual = splitType === "equal" && participantsChanged;
   let splitError = "";
   if (selected.size === 0) {
@@ -161,7 +188,10 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
 
   const changeValues = (changes: [number, string][]) => {
     if (splitType === "equal") return;
-    const next = draft ? new Map(draft) : new Map(entries.map(({ userId, value }) => [userId, value]));
+    const next = new Map(draft);
+    if (!draft && splitType === "percentage") {
+      for (const { userId, value } of entries) next.set(userId, value);
+    }
     for (const [id, value] of changes) next.set(id, value);
     setMemberSelection({ ...memberSelection, splitValues: { ...memberSelection.splitValues, [splitType]: next } });
   };
@@ -249,7 +279,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
         ...(paidByUserId !== "" && paidByUserId !== expense?.paidBy.id ? { paidByUserId } : {}),
         ...(typeChanged ? { splitType } : {}),
         ...(replaceEqual ? { participantIds } : {}),
-        ...(replaceCustom ? { splits: entries } : {}),
+        ...(replaceCustom ? { splits: entries.map(({ userId, value, placeholder }) => ({ userId, value: placeholder ?? value })) } : {}),
       };
       if (expense) {
         const response = await api.patch<Expense>(`/api/expenses/${expense.id}`, payload);
@@ -340,7 +370,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
             custom={splitType === "equal" ? null : {
               entries, units: customValid ? units : null, total, digits, onValuesChange: changeValues,
               onEvenSplit: expectedTotal !== null && selectedRows.length > 1
-                ? () => changeValues(selectedRows.map(({ id }, index) => [id, makeEvenValue(index)]))
+                ? () => changeValues(selectedRows.map(({ id }, index) => [id, evenInput(index)]))
                 : undefined,
             }} />
         </div>

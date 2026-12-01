@@ -137,6 +137,35 @@ describe("Expense splits", () => {
     expect(payload).not.toHaveProperty("participantIds");
   });
 
+  it("suggests and saves the remaining exact amount for blank shares", async () => {
+    open(null, members.slice(0, 2));
+    enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "100");
+    splitType("exact");
+    const yours = share("Share for You (CAD)");
+    const bobs = share("Share for bob@example.com (CAD)");
+    expect(yours).toHaveValue("");
+    expect(bobs).toHaveValue("");
+    expect(yours).toHaveAttribute("placeholder", "50.00");
+    expect(bobs).toHaveAttribute("placeholder", "50.00");
+
+    enter(yours, "25");
+    expect(yours).toHaveValue("25");
+    expect(bobs).toHaveValue("");
+    expect(bobs).toHaveAttribute("placeholder", "75.00");
+    enter(yours, "");
+    expect(bobs).toHaveAttribute("placeholder", "50.00");
+
+    enter(yours, "125");
+    await quote();
+    expect(bobs).not.toHaveAttribute("placeholder");
+    expect(screen.getByRole("button", { name: "Create Expense" })).toBeDisabled();
+    enter(yours, "25");
+    await submit("Create Expense");
+    expect(post).toHaveBeenCalledWith(createPath, expect.objectContaining({
+      splitType: "exact", splits: [{ userId: 10, value: "25" }, { userId: 20, value: "75.00" }],
+    }));
+  });
+
   it.each([
     ["percentage", "%", ["60.125", "39.875"], ["25.0001", "74.9999"], ["3.75 CAD", "11.25 CAD"]],
     ["exact", "USD", ["2.50", "7.50"], ["6.25", "3.75"], ["9.38 CAD", "5.62 CAD"]],
@@ -179,14 +208,16 @@ describe("Expense splits", () => {
     expect(screen.getByRole("button", { name: "Save Changes" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Split evenly" }));
     const yours = share("Share for You (JPY)");
-    expect(yours).toHaveValue("6");
-    expect(share("Share for bob@example.com (JPY)")).toHaveValue("6");
+    expect(yours).toHaveValue("");
+    expect(yours).toHaveAttribute("placeholder", "6");
+    expect(share("Share for bob@example.com (JPY)")).toHaveAttribute("placeholder", "6");
     patch.mockRejectedValueOnce(new AxiosError("Bad split", undefined, undefined, undefined, {
       data: { fields: { splits: "Unable to use these participants" } },
     } as never));
     await submit("Save Changes");
     expect(screen.getByRole("alert")).toHaveTextContent("splits: Unable to use these participants");
-    expect(yours).toHaveValue("6");
+    expect(yours).toHaveValue("");
+    expect(yours).toHaveAttribute("placeholder", "6");
     expect(patch).toHaveBeenCalledWith(editPath, { description: "Museum", amount: "12", currency: "JPY",
       splits: [{ userId: 10, value: "6" }, { userId: 20, value: "6" }] });
   });
@@ -269,11 +300,13 @@ describe("Expense splits", () => {
     enter(screen.getByRole("spinbutton", { name: "Amount (JPY):" }), "2");
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.getByText(/not enough whole units/)).toBeVisible();
-    expect(share("Share for charlie@example.com (JPY)")).toHaveValue("0");
+    expect(share("Share for You (JPY)")).toHaveAttribute("placeholder", "1");
+    expect(share("Share for charlie@example.com (JPY)")).toHaveAttribute("placeholder", "0");
 
     enter(screen.getByRole("combobox", { name: "Currency:" }), "IQD");
     enter(screen.getByRole("spinbutton", { name: "Amount (IQD):" }), "0.003");
-    expect(share("Share for charlie@example.com (IQD)")).toHaveValue("0.001");
+    expect(share("Share for charlie@example.com (IQD)")).toHaveValue("");
+    expect(share("Share for charlie@example.com (IQD)")).toHaveAttribute("placeholder", "0.001");
     expect(screen.getAllByRole("slider")).toHaveLength(2);
     await quote();
     await submit("Create Expense");
