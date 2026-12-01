@@ -46,6 +46,7 @@ function LoginForm({ onSwitchToRegister }: LoginFormProps) {
                     <input
                         type="text"
                         id="email"
+                        required
                         autoComplete="email"
                         className="form-control"
                         value={email}
@@ -59,6 +60,7 @@ function LoginForm({ onSwitchToRegister }: LoginFormProps) {
                     <input
                         type="password"
                         id="password"
+                        required
                         autoComplete="current-password"
                         className="form-control"
                         value={password}
