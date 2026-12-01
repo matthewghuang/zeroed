@@ -165,42 +165,6 @@ textarea:focus-visible,
   flex-shrink: 0;
 }
 
-.main-header-dropdown {
-  position: relative;
-}
-
-.main-header-chevron {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex-shrink: 0;
-  transition: transform 0.15s ease;
-}
-
-.main-header-chevron.is-open {
-  transform: rotate(180deg);
-}
-
-.main-header-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 0.375rem);
-  right: 0;
-  z-index: 1040;
-  min-width: 11.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.375rem;
-  background-color: var(--zeroed-surface-dark);
-  border: 1px solid var(--zeroed-border);
-  border-radius: 0.625rem;
-}
-
-.main-header-dropdown-item {
-  width: 100%;
-  justify-content: flex-start;
-  padding-inline: 0.75rem;
-}
-
 .app-main {
   display: flex;
   flex-direction: column;
@@ -344,7 +308,6 @@ textarea:focus-visible,
 
 @media (prefers-reduced-motion: reduce) {
   .main-header-nav-item,
-  .main-header-chevron,
   .group-card,
   .group-card-arrow {
     transition: none;
