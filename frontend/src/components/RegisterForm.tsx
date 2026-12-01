@@ -21,7 +21,7 @@ function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
             setErrorMessage('');
             await api.get('/api/auth/csrf');
 
-            const response = await api.post('/api/auth/register', { email, password });
+            const response = await api.post('/api/auth/register', {username, email, password });
             console.log('Authentication successful', response.data);
             setSuccessMessage("Registration Successful!");
             await new Promise(resolve => setTimeout(resolve, 2000));
@@ -42,6 +42,9 @@ function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                     <input
                         type="text"
                         id="username"
+                        required
+                        minLength={3}
+                        maxLength={30}
                         autoComplete="username"
                         className="form-control"
                         value={username}
@@ -55,6 +58,7 @@ function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                     <input
                         type="email"
                         id="email"
+                        required
                         autoComplete="email"
                         className="form-control"
                         value={email}
@@ -68,6 +72,7 @@ function RegisterForm({ onSwitchToLogin }: RegisterFormProps) {
                     <input
                         type="password"
                         id="password"
+                        required
                         autoComplete="new-password"
                         className="form-control"
                         value={password}

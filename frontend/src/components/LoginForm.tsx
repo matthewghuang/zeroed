@@ -42,14 +42,15 @@ function LoginForm({ onSwitchToRegister }: LoginFormProps) {
             <h2 className="text-center mb-3">Login</h2>
             <form className="login-form" onSubmit={handleForm}>
                 <div className="form-group mb-3">
-                    <label htmlFor="email" className="form-label">Email:</label>
+                    <label htmlFor="email" className="form-label">Email or Username:</label>
                     <input
                         type="text"
                         id="email"
+                        required
                         autoComplete="email"
                         className="form-control"
                         value={email}
-                        placeholder='email'
+                        placeholder='email or username'
                         onChange={(e) => setEmail(e.target.value)}
                     />
                 </div>
@@ -59,6 +60,7 @@ function LoginForm({ onSwitchToRegister }: LoginFormProps) {
                     <input
                         type="password"
                         id="password"
+                        required
                         autoComplete="current-password"
                         className="form-control"
                         value={password}
