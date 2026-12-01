@@ -80,14 +80,14 @@ public class GroupService {
     }
 
     @Transactional
-    public User addGroupMember(Long groupId, String email, User currentUser) {
+    public User addGroupMember(Long groupId, String username, User currentUser) {
         if (!groupMembershipRepository.existsById(new GroupMembershipId(currentUser.getId(), groupId))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found");
         }
 
         Group group = groupRepository.findById(groupId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found"));
-        User member = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+        User member = userRepository.findByUsername(username.trim().toLowerCase(Locale.ROOT))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         if (groupMembershipRepository.existsById(new GroupMembershipId(member.getId(), groupId))) {

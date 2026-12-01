@@ -3,7 +3,7 @@ import type { ExpenseCategory } from "./expenseCategories"
 
 export interface MemberProfile {
   id: number;
-  email: string;
+  username: string | null;
 }
 
 export type ExpenseSplitType = "equal" | "percentage" | "exact";
@@ -20,8 +20,8 @@ export interface Expense {
   exchangeRate: string;
   rateDate: string;
   date: string;
-  paidBy: { id: number; email: string };
-  createdBy: { id: number; email: string };
+  paidBy: MemberProfile;
+  createdBy: MemberProfile;
   splitType: ExpenseSplitType;
   splits: { userId: number; amount: string; value?: string }[];
 }

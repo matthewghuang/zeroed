@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState, type SubmitEvent } from "react";
 import axios from "axios";
 import api, { type MemberProfile } from "../api";
 import currencies from "../currencies";
+import memberLabel from "../memberLabel";
 import AddTransactionModal, { type TransactionModalControls, type TransactionModalGroup } from "./AddTransactionModal";
 import ErrorNotif from "./ErrorNotif";
 import useGroupBalance, { type GroupBalanceResult } from "./useGroupBalance";
@@ -15,7 +16,7 @@ interface PaymentGroupData {
 
 interface AddPaymentModalProps extends TransactionModalControls {
   openGroup: PaymentGroupData | null;
-  currentUser: { email: string } | "error" | null;
+  currentUser: MemberProfile | "error" | null;
   initialRecipientId?: number;
   onPaymentRecorded: (groupId: number) => void;
 }
@@ -54,7 +55,7 @@ function PaymentForm({ group, openGroup, currentUser, initialRecipientId, submit
   const balance = openGroup ? openGroup.balance : fetchedBalance;
   const members = openGroup ? openGroup.members : fetchedMembers === "error" ? null : fetchedMembers;
   const membersError = openGroup?.membersError ?? (fetchedMembers === "error" ? "Unable to load group members. Please try again." : undefined);
-  const sender = currentUser && currentUser !== "error" ? members?.find((member) => member.email === currentUser.email) : undefined;
+  const sender = currentUser && currentUser !== "error" ? members?.find((member) => member.id === currentUser.id) : undefined;
   const recipientError = membersError ?? (currentUser === "error" || (currentUser && members && !sender)
     ? "Unable to identify you as a member of this group. Refresh the page and try again." : undefined);
   const recipients = sender ? members?.filter((member) => member.id !== sender.id) : undefined;
@@ -117,7 +118,7 @@ function PaymentForm({ group, openGroup, currentUser, initialRecipientId, submit
               setAmountOverride(undefined);
             }}>
             <option value="">Select member…</option>
-            {recipients?.map((member) => <option key={member.id} value={member.id}>{member.email}</option>)}
+            {recipients?.map((member) => <option key={member.id} value={member.id}>{memberLabel(member)}</option>)}
           </select>
           <label htmlFor={`${id}-recipient`} className="text-body-secondary">Recipient</label>
         </div>

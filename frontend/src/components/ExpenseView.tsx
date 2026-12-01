@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react';
-import api, { type Expense } from '../api';
+import api, { type Expense, type MemberProfile } from '../api';
 import ErrorNotif from './ErrorNotif';
 import ExpenseForm from './ExpenseForm';
 import memberLabel from '../memberLabel';
 
-interface Member {
-    id: number;
-    email: string;
-}
-
 interface ExpenseViewProps {
     selectedGroup: { id: number; name: string; baseCurrency: string };
     expenseId: string;
-    members: Member[] | null;
+    members: MemberProfile[] | null;
     membersError?: string;
-    currentUserEmail: string | null;
+    currentUserId: number | null;
     onBackToList: () => void;
 }
 
-function ExpenseView({ selectedGroup, expenseId, members, membersError, currentUserEmail, onBackToList }: ExpenseViewProps) {
+function ExpenseView({ selectedGroup, expenseId, members, membersError, currentUserId, onBackToList }: ExpenseViewProps) {
     const { id: groupId, name, baseCurrency } = selectedGroup;
     const [expense, setExpense] = useState<Expense | null>(null);
     const [errorMessage, setErrorMessage] = useState('');
@@ -40,7 +35,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
         return () => controller.abort();
     }, [expenseId, groupId]);
 
-    const canEdit = expense !== null && expense.createdBy.email === currentUserEmail;
+    const canEdit = expense !== null && expense.createdBy.id === currentUserId;
 
     if (isEditing && canEdit) {
         return (
@@ -49,7 +44,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
                 baseCurrency={baseCurrency}
                 members={members}
                 membersError={membersError}
-                currentUserEmail={currentUserEmail}
+                currentUserId={currentUserId}
                 expense={expense}
                 onExpenseCreated={(updatedExpense) => {
                     if (updatedExpense) setExpense(updatedExpense);
@@ -95,7 +90,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
                         <p className="text-white-50 mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
                     )}
                     <p className="text-white-50 text-break mb-4">
-                        Paid by: {memberLabel(expense.paidBy.email, currentUserEmail)} on {expense.date}
+                        Paid by: {memberLabel(expense.paidBy, currentUserId)} on {expense.date}
                     </p>
                     <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
                     {membersError ? (
@@ -108,7 +103,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
                                 const member = members.find((member) => member.id === split.userId);
                                 return (
                                     <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
-                                        <span className="text-break">{member ? memberLabel(member.email, currentUserEmail) : 'Unknown Member'}</span>
+                                        <span className="text-break">{memberLabel(member ?? { id: split.userId, username: null }, currentUserId)}</span>
                                         <span className="d-flex align-items-baseline gap-2 flex-shrink-0">
                                             {expense.splitType === 'percentage' && <span className="text-white-50">{split.value}%</span>}
                                             <strong>{split.amount} {expense.baseCurrency}</strong>

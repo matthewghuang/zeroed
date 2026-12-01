@@ -7,14 +7,14 @@ interface GroupBalanceProps {
     groupId: number;
     baseCurrency: string;
     refreshKey: number;
-    currentUserEmail: string | null;
+    currentUserId: number | null;
 }
 
-function SettlementList({ transfers, label, currencyCode, currentUserEmail, action }: {
+function SettlementList({ transfers, label, currencyCode, currentUserId, action }: {
     transfers: Transfer[];
     label: string;
     currencyCode?: string;
-    currentUserEmail: string | null;
+    currentUserId: number | null;
     action?: (transfer: Transfer) => ReactNode;
 }) {
     if (transfers.length === 0) return <p className="text-white-50 mb-0">Everyone is settled.</p>;
@@ -28,7 +28,7 @@ function SettlementList({ transfers, label, currencyCode, currentUserEmail, acti
                 >
                     <div className="settlement-summary d-flex flex-column gap-1 text-break">
                         <span>
-                            {memberLabel(transfer.from.email, currentUserEmail)} {transfer.from.email === currentUserEmail ? 'owe' : 'pays'} {memberLabel(transfer.to.email, currentUserEmail)}
+                            {memberLabel(transfer.from, currentUserId)} {transfer.from.id === currentUserId ? 'owe' : 'pays'} {memberLabel(transfer.to, currentUserId)}
                         </span>
                         <strong>{transfer.amount}{currencyCode && ` ${currencyCode}`}</strong>
                     </div>
@@ -39,15 +39,14 @@ function SettlementList({ transfers, label, currencyCode, currentUserEmail, acti
     );
 }
 
-export function SuggestedSettlements({ balance, currentUserEmail, members, onPay }: {
+export function SuggestedSettlements({ balance, currentUserId, members, onPay }: {
     balance: GroupBalanceResult;
-    currentUserEmail: string | null;
+    currentUserId: number | null;
     members: MemberProfile[] | null;
     onPay: (recipientId: number, trigger: HTMLButtonElement) => void;
 }) {
     const headingId = useId();
     const currency = balance && balance !== 'error' ? balance.currencies[0] : undefined;
-    const currentUserId = members?.find((member) => member.email === currentUserEmail)?.id;
     const net = currency?.members.find((member) => member.userId === currentUserId)?.net;
 
     return (
@@ -64,10 +63,10 @@ export function SuggestedSettlements({ balance, currentUserEmail, members, onPay
                         transfers={currency.transfers}
                         currencyCode={currency.currency}
                         label="Suggested settlements"
-                        currentUserEmail={currentUserEmail}
+                        currentUserId={currentUserId}
                         action={(transfer) => currentUserId === transfer.from.id && members?.some((member) => member.id === transfer.to.id) && (
                             <button type="button" className="btn btn-light btn-lg touch-target-btn flex-shrink-0 px-4 fw-semibold"
-                                aria-label={`Pay ${transfer.to.email}`}
+                                aria-label={`Pay ${memberLabel(transfer.to)}`}
                                 onClick={(event) => onPay(transfer.to.id, event.currentTarget)}>
                                 Pay
                             </button>
@@ -85,7 +84,7 @@ function getNetClass(net: string) {
     return 'text-success';
 }
 
-function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserEmail }: GroupBalanceProps) {
+function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserId }: GroupBalanceProps) {
     const balance = useGroupBalance(groupId, refreshKey);
 
     return (
@@ -118,7 +117,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserEmail }: G
                                             const netClass = getNetClass(member.net);
                                             return (
                                                 <tr key={member.userId}>
-                                                    <th scope="row" className="fw-normal text-break">{profile ? memberLabel(profile.email, currentUserEmail) : `Member ${member.userId}`}</th>
+                                                    <th scope="row" className="fw-normal text-break">{profile ? memberLabel(profile, currentUserId) : `Member #${member.userId}`}</th>
                                                     <td className="text-end">{member.paid}</td>
                                                     <td className="text-end">{member.owed}</td>
                                                     <td className={`text-end fw-semibold ${netClass}`}>{member.net}</td>
@@ -136,7 +135,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserEmail }: G
                                     const netClass = getNetClass(member.net);
                                     return (
                                         <li key={member.userId} className="zeroed-subcard p-3">
-                                            <div className="fw-semibold text-break mb-2">{profile ? memberLabel(profile.email, currentUserEmail) : `Member ${member.userId}`}</div>
+                                            <div className="fw-semibold text-break mb-2">{profile ? memberLabel(profile, currentUserId) : `Member #${member.userId}`}</div>
                                             <dl className="row g-2 mb-0 small">
                                                 <div className="col-4">
                                                     <dt className="text-white-50 fw-normal">Paid</dt>
@@ -157,7 +156,7 @@ function GroupBalance({ groupId, baseCurrency, refreshKey, currentUserEmail }: G
                             </ul>
 
                             <h3 className="h6 mb-2">Suggested transfers</h3>
-                            <SettlementList transfers={currency.transfers} label="Suggested transfers" currentUserEmail={currentUserEmail} />
+                            <SettlementList transfers={currency.transfers} label="Suggested transfers" currentUserId={currentUserId} />
                         </section>
                     ))}
                 </div>

@@ -7,9 +7,9 @@ import ExpenseForm from "./ExpenseForm";
 vi.mock("../api", () => ({ default: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
 
 const members = [
-  { id: 10, email: "alice@example.com" },
-  { id: 20, email: "bob@example.com" },
-  { id: 30, email: "charlie@example.com" },
+  { id: 10, username: "alice" },
+  { id: 20, username: "bob" },
+  { id: 30, username: "charlie" },
 ];
 const existing: Expense = {
   id: 7, groupId: 1, description: "Museum", category: "Entertainment", date: "2026-11-30",
@@ -34,7 +34,7 @@ const memberRow = (name: string) => within(screen.getAllByRole("listitem").find(
 let measure: (width: number) => void;
 
 function open(expense: Expense | null = null, groupMembers = members) {
-  render(<ExpenseForm groupId={1} baseCurrency="CAD" members={groupMembers} currentUserEmail={members[0].email}
+  render(<ExpenseForm groupId={1} baseCurrency="CAD" members={groupMembers} currentUserId={members[0].id}
     expense={expense} onExpenseCreated={vi.fn()} />);
 }
 
@@ -86,13 +86,13 @@ describe("Expense splits", () => {
     const amount = screen.getByRole("spinbutton", { name: "Amount (CAD):" });
     enter(amount, "0.05");
     expect(memberRow("You").getByText("0.02 CAD")).toBeVisible();
-    expect(memberRow("bob@example.com").getByText("0.02 CAD")).toBeVisible();
-    expect(memberRow("charlie@example.com").getByText("0.01 CAD")).toBeVisible();
+    expect(memberRow("bob").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("charlie").getByText("0.01 CAD")).toBeVisible();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "bob@example.com" }));
-    expect(memberRow("bob@example.com").queryByText(/CAD/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "bob" }));
+    expect(memberRow("bob").queryByText(/CAD/)).not.toBeInTheDocument();
     expect(memberRow("You").getByText("0.03 CAD")).toBeVisible();
-    expect(memberRow("charlie@example.com").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("charlie").getByText("0.02 CAD")).toBeVisible();
   });
 
   it("shows rounded percentage cash shares from the current conversion quote", async () => {
@@ -104,19 +104,19 @@ describe("Expense splits", () => {
     enter(amount, "0.04");
     splitType("percentage");
     enter(share("Share for You (%)"), "33.3333");
-    enter(share("Share for bob@example.com (%)"), "33.3333");
-    enter(share("Share for charlie@example.com (%)"), "33.3334");
+    enter(share("Share for bob (%)"), "33.3333");
+    enter(share("Share for charlie (%)"), "33.3334");
     await quote();
     expect(memberRow("You").getByText("0.02 CAD")).toBeVisible();
-    expect(memberRow("bob@example.com").getByText("0.01 CAD")).toBeVisible();
-    expect(memberRow("charlie@example.com").getByText("0.02 CAD")).toBeVisible();
+    expect(memberRow("bob").getByText("0.01 CAD")).toBeVisible();
+    expect(memberRow("charlie").getByText("0.02 CAD")).toBeVisible();
 
     enter(amount, "0.08");
     expect(memberRow("You").queryByText("0.02 CAD")).not.toBeInTheDocument();
     expect(memberRow("You").getByText("0.03 USD")).toBeVisible();
     await quote();
     expect(memberRow("You").getByText("0.03 CAD")).toBeVisible();
-    expect(memberRow("charlie@example.com").getByText("0.04 CAD")).toBeVisible();
+    expect(memberRow("charlie").getByText("0.04 CAD")).toBeVisible();
     enter(share("Share for You (%)"), "50");
     expect(memberRow("You").getByText("≈ 0.05 CAD")).toBeVisible();
   });
@@ -129,7 +129,7 @@ describe("Expense splits", () => {
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "10");
     splitType(type);
     expect(splitPicker().getByRole("button", { pressed: true })).toHaveAccessibleName(splitLabels[type]);
-    ["You", "bob@example.com", "charlie@example.com"].forEach((name, index) => enter(share(`Share for ${name} (${unit})`), values[index]));
+    ["You", "bob", "charlie"].forEach((name, index) => enter(share(`Share for ${name} (${unit})`), values[index]));
     await quote();
     await submit("Create Expense");
     const payload = post.mock.calls.find(([path]) => path === createPath)?.[1];
@@ -142,7 +142,7 @@ describe("Expense splits", () => {
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "100");
     splitType("exact");
     const yours = share("Share for You (CAD)");
-    const bobs = share("Share for bob@example.com (CAD)");
+    const bobs = share("Share for bob (CAD)");
     expect(yours).toHaveValue("");
     expect(bobs).toHaveValue("");
     expect(yours).toHaveAttribute("placeholder", "50.00");
@@ -173,14 +173,14 @@ describe("Expense splits", () => {
     open(saved(type, before));
     expect(splitPicker().getByRole("button", { pressed: true })).toHaveAccessibleName(splitLabels[type]);
     const yours = share(`Share for You (${unit})`);
-    const bobs = share(`Share for bob@example.com (${unit})`);
+    const bobs = share(`Share for bob (${unit})`);
     expect(yours).toHaveValue(before[0]);
     expect(bobs).toHaveValue(before[1]);
     expect(screen.getAllByText("7.50 CAD")).toHaveLength(2);
     enter(yours, after[0]);
     enter(bobs, after[1]);
     expect(memberRow("You").getByText(cash[0])).toBeVisible();
-    expect(memberRow("bob@example.com").getByText(cash[1])).toBeVisible();
+    expect(memberRow("bob").getByText(cash[1])).toBeVisible();
     await submit("Save Changes");
     const payload = patch.mock.calls[0]?.[1];
     expect(payload).toEqual({ description: "Museum", splits: [{ userId: 10, value: after[0] }, { userId: 20, value: after[1] }] });
@@ -191,7 +191,7 @@ describe("Expense splits", () => {
     splitType("equal");
     await submit("Save Changes");
     expect(patch).toHaveBeenCalledWith(editPath, { description: "Museum", splitType: "equal" });
-    expect(screen.getByRole("checkbox", { name: "Former member #20" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Member #20" })).toBeChecked();
   });
 
   it("keeps saved values on a bad amount or currency change and keeps the replacement on server error", async () => {
@@ -210,7 +210,7 @@ describe("Expense splits", () => {
     const yours = share("Share for You (JPY)");
     expect(yours).toHaveValue("");
     expect(yours).toHaveAttribute("placeholder", "6");
-    expect(share("Share for bob@example.com (JPY)")).toHaveAttribute("placeholder", "6");
+    expect(share("Share for bob (JPY)")).toHaveAttribute("placeholder", "6");
     patch.mockRejectedValueOnce(new AxiosError("Bad split", undefined, undefined, undefined, {
       data: { fields: { splits: "Unable to use these participants" } },
     } as never));
@@ -228,7 +228,7 @@ describe("Expense splits", () => {
     expect(screen.getByRole("spinbutton", { name: "Amount (JPY):" })).toHaveValue(10);
     await quote();
     expect(post).toHaveBeenCalledWith(`${editPath}/quote`, { currency: "JPY", amount: "10" });
-    expect(share("Share for Former member #20 (JPY)")).toHaveValue("8");
+    expect(share("Share for Member #20 (JPY)")).toHaveValue("8");
     await submit("Save Changes");
     expect(patch).toHaveBeenCalledWith(editPath, { description: "Museum", currency: "JPY" });
   });
@@ -238,38 +238,38 @@ describe("Expense splits", () => {
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "100");
     splitType("percentage");
     enter(share("Share for You (%)"), "25");
-    enter(share("Share for bob@example.com (%)"), "40");
-    enter(share("Share for charlie@example.com (%)"), "35");
+    enter(share("Share for bob (%)"), "40");
+    enter(share("Share for charlie (%)"), "35");
     measure(300);
-    const divider = screen.getByRole("slider", { name: "Adjust You and bob@example.com" });
+    const divider = screen.getByRole("slider", { name: "Adjust You and bob" });
     fireEvent.keyDown(divider, { key: "ArrowRight" });
     expect(share("Share for You (%)")).toHaveValue("26");
-    expect(share("Share for bob@example.com (%)")).toHaveValue("39");
-    expect(share("Share for charlie@example.com (%)")).toHaveValue("35");
+    expect(share("Share for bob (%)")).toHaveValue("39");
+    expect(share("Share for charlie (%)")).toHaveValue("35");
     expect(memberRow("You").getByText("26.00 CAD")).toBeVisible();
-    expect(memberRow("bob@example.com").getByText("39.00 CAD")).toBeVisible();
+    expect(memberRow("bob").getByText("39.00 CAD")).toBeVisible();
 
     measure(120);
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.getByText(/not enough room/)).toBeVisible();
     enter(share("Share for You (%)"), "27");
-    enter(share("Share for bob@example.com (%)"), "38");
+    enter(share("Share for bob (%)"), "38");
     expect(memberRow("You").getByText("27.00 CAD")).toBeVisible();
     measure(300);
-    expect(screen.getByRole("slider", { name: "Adjust You and bob@example.com" })).toHaveAttribute("aria-valuenow", "27");
+    expect(screen.getByRole("slider", { name: "Adjust You and bob" })).toHaveAttribute("aria-valuenow", "27");
   });
 
   it("snaps percentage drags to whole percents and preserves the adjacent total", () => {
     open(saved("percentage", ["50", "50"]));
     measure(300);
-    const divider = screen.getByRole("slider", { name: "Adjust You and bob@example.com" });
+    const divider = screen.getByRole("slider", { name: "Adjust You and bob" });
     Object.assign(divider, { setPointerCapture: vi.fn() });
     fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 150 });
 
     for (const [clientX, left, right] of [[148, "49", "51"], [151, "50", "50"], [154, "51", "49"]] as const) {
       fireEvent.pointerMove(divider, { pointerId: 1, clientX });
       expect(share("Share for You (%)")).toHaveValue(left);
-      expect(share("Share for bob@example.com (%)")).toHaveValue(right);
+      expect(share("Share for bob (%)")).toHaveValue(right);
     }
   });
 
@@ -277,19 +277,19 @@ describe("Expense splits", () => {
     open();
     splitType("percentage");
     enter(share("Share for You (%)"), "49.75");
-    enter(share("Share for bob@example.com (%)"), "15.5");
-    enter(share("Share for charlie@example.com (%)"), "34.75");
+    enter(share("Share for bob (%)"), "15.5");
+    enter(share("Share for charlie (%)"), "34.75");
     measure(300);
-    const divider = screen.getByRole("slider", { name: "Adjust You and bob@example.com" });
+    const divider = screen.getByRole("slider", { name: "Adjust You and bob" });
 
     fireEvent.keyDown(divider, { key: "ArrowRight" });
     expect(share("Share for You (%)")).toHaveValue("50");
-    expect(share("Share for bob@example.com (%)")).toHaveValue("15.25");
+    expect(share("Share for bob (%)")).toHaveValue("15.25");
 
     fireEvent.keyDown(divider, { key: "End" });
     expect(share("Share for You (%)")).toHaveValue("65");
-    expect(share("Share for bob@example.com (%)")).toHaveValue("0.25");
-    expect(share("Share for charlie@example.com (%)")).toHaveValue("34.75");
+    expect(share("Share for bob (%)")).toHaveValue("0.25");
+    expect(share("Share for charlie (%)")).toHaveValue("34.75");
   });
 
   it("uses manual entry for too few minor units and accepts ISO 4217 three-place exact shares", async () => {
@@ -301,12 +301,12 @@ describe("Expense splits", () => {
     expect(screen.queryByRole("slider")).not.toBeInTheDocument();
     expect(screen.getByText(/not enough whole units/)).toBeVisible();
     expect(share("Share for You (JPY)")).toHaveAttribute("placeholder", "1");
-    expect(share("Share for charlie@example.com (JPY)")).toHaveAttribute("placeholder", "0");
+    expect(share("Share for charlie (JPY)")).toHaveAttribute("placeholder", "0");
 
     enter(screen.getByRole("combobox", { name: "Currency:" }), "IQD");
     enter(screen.getByRole("spinbutton", { name: "Amount (IQD):" }), "0.003");
-    expect(share("Share for charlie@example.com (IQD)")).toHaveValue("");
-    expect(share("Share for charlie@example.com (IQD)")).toHaveAttribute("placeholder", "0.001");
+    expect(share("Share for charlie (IQD)")).toHaveValue("");
+    expect(share("Share for charlie (IQD)")).toHaveAttribute("placeholder", "0.001");
     expect(screen.getAllByRole("slider")).toHaveLength(2);
     await quote();
     await submit("Create Expense");

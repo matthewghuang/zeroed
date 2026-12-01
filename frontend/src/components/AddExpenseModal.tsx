@@ -5,15 +5,15 @@ import AddTransactionModal, { type TransactionModalControls, type TransactionMod
 
 interface AddExpenseModalProps extends TransactionModalControls {
   initialMembers?: MemberProfile[];
-  currentUserEmail: string | null;
+  currentUserId: number | null;
   onExpenseCreated: (groupId: number) => void;
 }
 
-interface ExpenseFieldsProps extends Pick<AddExpenseModalProps, "initialGroupId" | "initialMembers" | "currentUserEmail" | "onExpenseCreated"> {
+interface ExpenseFieldsProps extends Pick<AddExpenseModalProps, "initialGroupId" | "initialMembers" | "currentUserId" | "onExpenseCreated"> {
   group: TransactionModalGroup;
 }
 
-function ExpenseFields({ group, initialGroupId, initialMembers, currentUserEmail, onExpenseCreated }: ExpenseFieldsProps) {
+function ExpenseFields({ group, initialGroupId, initialMembers, currentUserId, onExpenseCreated }: ExpenseFieldsProps) {
   const [fetchedMembers, setFetchedMembers] = useState<(
     { groupId: number } & ({ members: MemberProfile[]; error?: never } | { members?: never; error: string })
   ) | null>(null);
@@ -45,18 +45,18 @@ function ExpenseFields({ group, initialGroupId, initialMembers, currentUserEmail
       baseCurrency={group.baseCurrency}
       members={members}
       membersError={usesInitialMembers ? undefined : groupMembers?.error}
-      currentUserEmail={currentUserEmail}
+      currentUserId={currentUserId}
       expense={null}
       onExpenseCreated={() => onExpenseCreated(activeGroupId)}
     />
   );
 }
 
-function AddExpenseModal({ initialGroupId, initialMembers, currentUserEmail, onExpenseCreated, ...controls }: AddExpenseModalProps) {
+function AddExpenseModal({ initialGroupId, initialMembers, currentUserId, onExpenseCreated, ...controls }: AddExpenseModalProps) {
   return (
     <AddTransactionModal {...controls} initialGroupId={initialGroupId} kind="expense">
       {(group) => <ExpenseFields group={group} initialGroupId={initialGroupId}
-        initialMembers={initialMembers} currentUserEmail={currentUserEmail} onExpenseCreated={onExpenseCreated} />}
+        initialMembers={initialMembers} currentUserId={currentUserId} onExpenseCreated={onExpenseCreated} />}
     </AddTransactionModal>
   );
 }

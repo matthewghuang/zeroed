@@ -10,7 +10,6 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.zeroed.app.models.Expense;
 import com.zeroed.app.models.ExpenseSplitType;
-import com.zeroed.app.models.User;
 
 public record ExpenseResponse(Long id, Long groupId, String description, String category, String amount, String currency,
                               GroupMemberResponse paidBy, GroupMemberResponse createdBy, String splitType,
@@ -24,7 +23,7 @@ public record ExpenseResponse(Long id, Long groupId, String description, String 
         ExpenseSplitType splitType = expense.getSplitType();
         return new ExpenseResponse(expense.getId(), expense.getGroup().getId(), expense.getDescription(),
                 expense.getCategory(), format(expense.getAmountMinor(), exponent), expense.getCurrency(),
-                member(expense.getPaidBy()), member(expense.getCreatedBy()),
+                GroupMemberResponse.from(expense.getPaidBy()), GroupMemberResponse.from(expense.getCreatedBy()),
                 splitType.name().toLowerCase(Locale.ROOT),
                 expense.getSplits().stream()
                         .sorted(Comparator.comparing(split -> split.getUser().getId()))
@@ -34,10 +33,6 @@ public record ExpenseResponse(Long id, Long groupId, String description, String 
                 expense.getGroup().getBaseCurrency(),
                 format(expense.getConvertedAmountMinor(), baseExponent),
                 expense.getExchangeRate().stripTrailingZeros().toPlainString(), expense.getRateDate());
-    }
-
-    private static GroupMemberResponse member(User user) {
-        return new GroupMemberResponse(user.getId(), user.getEmail());
     }
 
     private static String formatValue(BigDecimal value, ExpenseSplitType type, int exponent) {

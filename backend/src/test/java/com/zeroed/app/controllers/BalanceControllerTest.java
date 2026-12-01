@@ -88,7 +88,9 @@ class BalanceControllerTest {
         people = new User[6];
         for (int i = 0; i < people.length; i++) {
             char name = (char) ('a' + i);
-            people[i] = users.saveAndFlush(new User(name + "@example.com", HASH));
+            people[i] = new User(name + "@example.com", HASH);
+            people[i].setUsername("member" + i);
+            people[i] = users.saveAndFlush(people[i]);
         }
         group = groups.saveAndFlush(new Group("Trip", people[0], Currency.getInstance("CAD")));
         for (int i = 0; i < 5; i++) memberships.saveAndFlush(new GroupMembership(people[i], group));
@@ -207,7 +209,9 @@ class BalanceControllerTest {
         assertEquals(201, partial.statusCode(), partial.body());
         JsonNode first = json.readTree(partial.body());
         assertEquals(people[0].getId().longValue(), first.at("/sender/id").longValue());
+        assertEquals("member0", first.at("/sender/username").asString());
         assertEquals(people[1].getId().longValue(), first.at("/recipient/id").longValue());
+        assertEquals("member1", first.at("/recipient/username").asString());
         assertEquals("first payment", first.get("note").asString());
 
         JsonNode remaining = balances(client, group).at("/currencies/0");
@@ -359,12 +363,13 @@ class BalanceControllerTest {
     }
 
     private Map<String, Object> profile(int index) {
-        return Map.of("id", people[index].getId(), "email", people[index].getEmail());
+        return Map.of("id", people[index].getId(), "username", "member" + index);
     }
 
     private List<Map<String, Object>> profiles(JsonNode node) throws Exception {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (JsonNode profile : node) result.add(Map.of("id", profile.get("id").longValue(), "email", profile.get("email").asString()));
+        for (JsonNode profile : node) result.add(Map.of("id", profile.get("id").longValue(),
+                "username", profile.get("username").asString()));
         return result;
     }
 

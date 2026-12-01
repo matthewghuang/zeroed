@@ -93,15 +93,35 @@ class ExpenseControllerTest {
         memberships.deleteAll();
         groups.deleteAll();
         users.deleteAll();
-        creator = users.saveAndFlush(new User("creator@example.com", HASH));
-        payer = users.saveAndFlush(new User("payer@example.com", HASH));
-        third = users.saveAndFlush(new User("third@example.com", HASH));
-        outsider = users.saveAndFlush(new User("outsider@example.com", HASH));
+        creator = users.saveAndFlush(user("creator@example.com", "creator"));
+        payer = users.saveAndFlush(user("payer@example.com", "payer"));
+        third = users.saveAndFlush(user("third@example.com", "third"));
+        outsider = users.saveAndFlush(user("outsider@example.com", "outsider"));
         group = groups.saveAndFlush(new Group("Trip", creator, Currency.getInstance("CAD")));
         for (User member : new User[] {creator, payer, third}) {
             memberships.saveAndFlush(new GroupMembership(member, group));
         }
         client = signedIn(creator);
+    }
+
+    @Test
+    void sessionProfilesExposeUsernamesAndIdsWithoutEmail() throws Exception {
+        assertEquals(401, get(newClient(), "/api/auth/me").statusCode());
+        var response = get(client, "/api/auth/me");
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals(json.readTree("""
+                {"id": %d, "username": "creator"}
+                """.formatted(creator.getId())),
+                json.readTree(response.body()));
+
+        outsider.setUsername(null);
+        users.saveAndFlush(outsider);
+        response = get(signedIn(outsider), "/api/auth/me");
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals(json.readTree("""
+                {"id": %d, "username": null}
+                """.formatted(outsider.getId())),
+                json.readTree(response.body()));
     }
 
     @Test
@@ -125,10 +145,10 @@ class ExpenseControllerTest {
         assertEquals(payer.getId().longValue(), body.at("/paidBy/id").longValue());
         assertEquals(creator.getId().longValue(), body.at("/createdBy/id").longValue());
         assertEquals(json.readTree("""
-                {"id": %d, "email": "payer@example.com"}
+                {"id": %d, "username": "payer"}
                 """.formatted(payer.getId())), body.get("paidBy"));
         assertEquals(json.readTree("""
-                {"id": %d, "email": "creator@example.com"}
+                {"id": %d, "username": "creator"}
                 """.formatted(creator.getId())), body.get("createdBy"));
         assertEquals("equal", body.get("splitType").asString());
         assertEquals("2030-02-28", body.get("date").asString());
@@ -477,6 +497,12 @@ class ExpenseControllerTest {
         long id = createExpense(groupId, validRequest().put("currency", "JPY").put("amount", "101"));
         assertEquals(101L, jdbc.queryForObject("select converted_amount_minor from expenses where id = ?", Long.class, id));
         assertEquals("JPY", listExpenses(client, groupId).get(0).get("baseCurrency").asString());
+    }
+
+    private static User user(String email, String username) {
+        User user = new User(email, HASH);
+        user.setUsername(username);
+        return user;
     }
 
     private ObjectNode validRequest() {

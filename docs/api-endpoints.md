@@ -67,6 +67,10 @@ Suggested responses:
 - `204 No Content` when logout succeeds.
 - `401 Unauthorized` if the API requires an active session for logout; alternatively, make logout idempotent and return `204` even when already logged out. Choose one behavior and document it.
 
+### `GET /api/auth/me`
+
+Return the signed-in user's profile: `200 OK` with `{ "id": 42, "username": "alex" }`. Return `401 Unauthorized` when there is no signed-in account.
+
 ## Groups
 
 ### `GET /api/groups`
@@ -116,30 +120,30 @@ Suggested response: `200 OK` with safe profile fields only, such as:
 
 ```json
 [
-  { "id": 42, "email": "alex@example.com" },
-  { "id": 57, "email": "sam@example.com" }
+  { "id": 42, "username": "alex" },
+  { "id": 57, "username": "sam" }
 ]
 ```
 
-Do not include password hashes or authentication/session data.
+Profiles contain only `id` and `username`. `username` is `null` for accounts that do not have one. Clients use `id` to match users.
 
 ### `POST /api/groups/{groupId}/members`
 
 Add an already-registered user to the group.
 
-The caller must already be a member, including admins. The server derives the caller from the session and normalizes the target email by trimming whitespace and converting it to lowercase.
+The caller must already be a member, including admins. The server derives the caller from the session and normalizes the target username by trimming whitespace and converting it to lowercase.
 
-Proposed request by email (a user ID could be used instead if the UI first selects from a member directory):
+Example request:
 
 ```json
 {
-  "email": "sam@example.com"
+  "username": "sam"
 }
 ```
 
 Suggested behavior and responses:
 
-- `201 Created` with `{ "id": 57, "email": "sam@example.com" }` when membership is added.
+- `201 Created` with `{ "id": 57, "username": "sam" }` when membership is added.
 - `401 Unauthorized` when not signed in.
 - `400 Bad Request` for malformed input.
 - `404 Not Found` if the group or target account is not found/visible.
@@ -165,8 +169,8 @@ Each expense carries its original ISO 4217 currency and amount, plus its group's
   "convertedAmount": "100.00",
   "exchangeRate": "1",
   "rateDate": "2026-11-14",
-  "paidBy": { "id": 57, "email": "sam@example.com" },
-  "createdBy": { "id": 42, "email": "alex@example.com" },
+  "paidBy": { "id": 57, "username": "sam" },
+  "createdBy": { "id": 42, "username": "alex" },
   "splitType": "equal",
   "splits": [
     { "userId": 42, "amount": "25.00" },
@@ -375,8 +379,8 @@ Returns `201 Created` with a `Location` header and the saved payment:
 {
   "id": 8,
   "groupId": 7,
-  "sender": { "id": 42, "email": "alex@example.com" },
-  "recipient": { "id": 57, "email": "sam@example.com" },
+  "sender": { "id": 42, "username": "alex" },
+  "recipient": { "id": 57, "username": "sam" },
   "amount": "12.50",
   "currency": "CAD",
   "baseCurrency": "CAD",
@@ -419,8 +423,8 @@ Returns exactly one `currencies` section, denominated in the group's base curren
 {
   "groupId": 7,
   "members": [
-    { "id": 42, "email": "alex@example.com" },
-    { "id": 57, "email": "sam@example.com" }
+    { "id": 42, "username": "alex" },
+    { "id": 57, "username": "sam" }
   ],
   "currencies": [
     {
@@ -430,7 +434,7 @@ Returns exactly one `currencies` section, denominated in the group's base curren
         { "userId": 57, "paid": "50.00", "owed": "25.00", "net": "25.00" }
       ],
       "transfers": [
-        { "from": { "id": 42, "email": "alex@example.com" }, "to": { "id": 57, "email": "sam@example.com" }, "amount": "25.00" }
+        { "from": { "id": 42, "username": "alex" }, "to": { "id": 57, "username": "sam" }, "amount": "25.00" }
       ]
     }
   ],
@@ -440,7 +444,7 @@ Returns exactly one `currencies` section, denominated in the group's base curren
 
 Semantics:
 
-- Top-level `members` contains every current group member plus payers, split participants, and payment senders and recipients in the surviving ledger, sorted by ID. Former participants remain included, including participants whose stored expense share is zero. Expense creators are not included solely because they authored an expense. Profiles expose only `id` and `email`.
+- Top-level `members` contains every current group member plus payers, split participants, and payment senders and recipients in the surviving ledger, sorted by ID. Former participants remain included, including participants whose stored expense share is zero. Expense creators are not included solely because they authored an expense. Profiles expose only `id` and `username`.
 - The base-currency section repeats that roster sorted by `userId`; inactive members have zero `paid`, `owed`, and `net`.
 - When nobody has an outstanding net balance, the base-currency section remains present with `transfers: []`.
 - `generatedAt` is the response assembly time. It is not an edit timestamp or cache key.

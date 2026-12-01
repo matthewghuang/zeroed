@@ -16,8 +16,8 @@ const mockedApi = vi.mocked(api, true);
 const balanceResponse = {
   groupId: 1,
   members: [
-    { id: 10, email: "alice@example.com" },
-    { id: 11, email: "bob@example.com" },
+    { id: 10, username: "alice" },
+    { id: 11, username: "bob" },
   ],
   currencies: [
     {
@@ -28,8 +28,8 @@ const balanceResponse = {
       ],
       transfers: [
         {
-          from: { id: 11, email: "bob@example.com" },
-          to: { id: 10, email: "alice@example.com" },
+          from: { id: 11, username: "bob" },
+          to: { id: 10, username: "alice" },
           amount: "30.00",
         },
       ],
@@ -45,7 +45,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
   });
 
   it("renders stacked mobile balance cards and a desktop balance table with transfers", async () => {
-    render(<GroupBalance groupId={1} baseCurrency="CAD" refreshKey={0} currentUserEmail="alice@example.com" />);
+    render(<GroupBalance groupId={1} baseCurrency="CAD" refreshKey={0} currentUserId={10} />);
 
     const cardList = await screen.findByRole("list", { name: "Member balances" });
     const cards = within(cardList).getAllByRole("listitem");
@@ -58,7 +58,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
     expect(within(table).getByRole("rowheader", { name: "You" })).toBeInTheDocument();
 
     const transfers = screen.getByRole("list", { name: "Suggested transfers" });
-    expect(within(transfers).getByText("bob@example.com pays You")).toBeInTheDocument();
+    expect(within(transfers).getByText("bob pays You")).toBeInTheDocument();
     expect(within(transfers).getByText("30.00")).toBeInTheDocument();
   });
 
@@ -68,7 +68,7 @@ describe("GroupBalance and GroupView mobile layout", () => {
         selectedGroup={{ id: 1, name: "Road Trip" }}
         members={balanceResponse.members}
         balance={balanceResponse}
-        currentUserEmail="alice@example.com"
+        currentUserId={10}
         onPay={vi.fn()}
         onOpenExpenseForm={vi.fn()}
         onAddExpenseButtonMount={vi.fn()}
@@ -80,10 +80,10 @@ describe("GroupBalance and GroupView mobile layout", () => {
     const members = screen.getByRole("complementary", { name: "Members" });
     const settlements = screen.getByRole("region", { name: "Suggested settlements" });
     expect(settlements.compareDocumentPosition(members) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(await within(settlements).findByText("bob@example.com pays You")).toBeVisible();
+    expect(await within(settlements).findByText("bob pays You")).toBeVisible();
     expect(within(settlements).queryByRole("button", { name: /^Pay/ })).not.toBeInTheDocument();
     expect(within(within(settlements).getByRole("list")).getByText("30.00 CAD")).toBeVisible();
-    expect(within(members).getByLabelText("Member email")).toBeInTheDocument();
+    expect(within(members).getByLabelText("Member username")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
     expect(screen.queryByText(/^Balances \(/)).not.toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
