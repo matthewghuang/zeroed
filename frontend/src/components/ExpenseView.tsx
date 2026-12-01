@@ -65,7 +65,7 @@ function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdi
                         <p className="text-muted mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
                     )}
                     <p className="text-muted mb-4">
-                        Paid by: <span>{expense.paidBy.email}</span> on {expense.date}
+                        Paid by: <span>{getMemberUsername(expense.paidBy.id)}</span> on {expense.date}
                     </p>
                     <h4 className="border-bottom pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
                     {expense.splits?.map((split) => (
