@@ -2,6 +2,7 @@ package com.zeroed.app.services;
 
 import java.util.Locale;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,11 @@ public class AuthService {
 		User user = new User(normalizedEmail, hash);
 		user.setUsername(normalizedUsername);
 
-		userRepository.save(user);
+		try {
+			userRepository.saveAndFlush(user);
+		} catch (DataIntegrityViolationException exception) {
+			// Another request registered the same email or username after the checks above.
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "Email or username already registered");
 		}
+	}
 }
