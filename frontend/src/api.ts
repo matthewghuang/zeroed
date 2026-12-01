@@ -1,4 +1,5 @@
 import axios from "axios"
+import type { ExpenseCategory } from "./expenseCategories"
 
 export interface MemberProfile {
   id: number;
@@ -9,6 +10,7 @@ export interface Expense {
   id: number;
   groupId: number;
   description: string;
+  category: ExpenseCategory;
   amount: string;
   currency: string;
   baseCurrency: string;

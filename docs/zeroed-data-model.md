@@ -52,6 +52,7 @@ Each membership row points to exactly one user and one group. A `(user_id, group
 - `id` — primary key; the value in `/api/expenses/{expenseId}`.
 - `group_id` — the owning group; every read is scoped through it.
 - `description` — trimmed, 1–200 characters, not blank.
+- `category` — one of the supported expense categories. Defaults to `Other` for existing expenses and when the create request omits the category.
 - `amount_minor` — total amount in minor units of `currency`; strictly greater than zero.
 - `currency` — ISO 4217 alpha-3, uppercase, validated against the application's supported-currency set.
 - `currency_exponent` — ISO 4217 exponent for `currency` at the time of writing; `0..4`. The writer must assert `currency_exponent == ISO4217[currency]`, so a bad pair cannot be persisted through the application.

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -43,6 +44,10 @@ public class Expense {
 
     @Column(nullable = false, length = 200)
     private String description;
+
+    @ColumnDefault("'" + ExpenseCategory.OTHER + "'")
+    @Column(nullable = false, length = 32)
+    private String category;
 
     @Column(name = "amount_minor", nullable = false)
     private long amountMinor;
@@ -88,10 +93,11 @@ public class Expense {
 
     protected Expense() {}
 
-    public Expense(Group group, String description, long amountMinor, Currency currency,
+    public Expense(Group group, String description, String category, long amountMinor, Currency currency,
                    User paidBy, User createdBy, LocalDate date, ConversionQuote conversion) {
         this.group = group;
         this.description = description;
+        this.category = category;
         this.amountMinor = amountMinor;
         this.currency = currency.getCurrencyCode();
         this.currencyExponent = currency.getDefaultFractionDigits();
@@ -124,8 +130,9 @@ public class Expense {
         splits.add(new ExpenseSplit(this, user, amountMinor));
     }
 
-    public void update(String description, long amountMinor, Currency currency, User paidBy, LocalDate date) {
+    public void update(String description, String category, long amountMinor, Currency currency, User paidBy, LocalDate date) {
         this.description = description;
+        this.category = category;
         this.amountMinor = amountMinor;
         this.currency = currency.getCurrencyCode();
         this.currencyExponent = currency.getDefaultFractionDigits();
@@ -159,6 +166,7 @@ public class Expense {
     public Long getId() { return id; }
     public Group getGroup() { return group; }
     public String getDescription() { return description; }
+    public String getCategory() { return category; }
     public long getAmountMinor() { return amountMinor; }
     public String getCurrency() { return currency; }
     public int getCurrencyExponent() { return currencyExponent; }

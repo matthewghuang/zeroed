@@ -158,6 +158,7 @@ Each expense carries its original ISO 4217 currency and amount, plus its group's
   "id": 301,
   "groupId": 7,
   "description": "Dinner",
+  "category": "Dining",
   "amount": "100.00",
   "currency": "CAD",
   "baseCurrency": "CAD",
@@ -178,6 +179,14 @@ Each expense carries its original ISO 4217 currency and amount, plus its group's
   "updatedAt": "2026-11-14T18:30:00Z"
 }
 ```
+
+### `POST /api/expenses/classify`
+
+Signed-in users may send `{ "title": "Museum tickets" }` to get a suggestion such as `{ "category": "Entertainment" }`. The title must not be blank and must be at most 200 characters. The endpoint does not save an expense.
+
+Supported categories: `Groceries`, `Transportation`, `Entertainment`, `Utilities`, `Dining`, `Housing`, `Travel`, `Healthcare`, `Shopping`, `Education`, `Personal`, `Other`.
+
+Ambiguous titles and provider failures return `Other`. The endpoint returns `429` when the classification rate limit is reached. Expense creation does not require this endpoint.
 
 ### `POST /api/groups/{groupId}/expenses/quote`
 
@@ -201,6 +210,7 @@ NOTE: Custom splitting is currently not supported. It will come in a later itera
 ```json
 {
   "description": "Museum tickets",
+  "category": "Entertainment",
   "amount": "60.00",
   "currency": "EUR",
   "date": "2026-11-13",
@@ -212,6 +222,7 @@ NOTE: Custom splitting is currently not supported. It will come in a later itera
 | Field            | Required | Rules                                                                                                                                                                                |
 | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `description`    | yes      | Trimmed; 1–200 characters after trimming; not blank.                                                                                                                                 |
+| `category`       | no       | Exact name of a supported category. Defaults to `Other` when omitted. |
 | `amount`         | yes      | Exact decimal string with 1–9 integer digits and up to the currency's ISO 4217 minor-unit exponent in fractional digits (no decimal point for exponent 0); strictly positive. Missing fractional digits are zero-padded, never rounded; excess fractional digits are rejected. |
 | `currency`       | yes      | Uppercase ISO 4217 code recognized by Java's `Currency` with a minor-unit exponent from 0 through 4. Codes without a defined minor unit, including `XXX` and `XTS`, are unsupported. |
 | `date`           | no       | Valid `YYYY-MM-DD`; defaults to the current UTC date. Future dates are allowed (pre-logging a planned expense).                                                                      |
@@ -268,13 +279,14 @@ Errors: `401` when not signed in; `404` when the expense does not exist, is dele
 
 Edit an existing expense. **Only the creator (`createdBy`) may edit**; any other group member receives `403 Forbidden`.
 
-Editable fields: `description`, `amount`, `date`, `paidByUserId`, `participantIds`, `currency`. The body must contain at least one of them. Non-object or empty bodies, explicit `null` values, unknown or immutable fields, and invalid values are rejected with `400` using the same structured error representation as expense creation. Unknown or immutable fields use `unsupported_field`; other validation errors use `validation_failed`. The payer is changed by sending `paidByUserId`.
+Editable fields: `description`, `category`, `amount`, `date`, `paidByUserId`, `participantIds`, `currency`. The body must contain at least one of them. Non-object or empty bodies, explicit `null` values, unknown or immutable fields, and invalid values are rejected with `400` using the same structured error representation as expense creation. Unknown or immutable fields use `unsupported_field`; other validation errors use `validation_failed`. The payer is changed by sending `paidByUserId`.
 
 Request:
 
 ```json
 {
   "description": "Fancy dinner",
+  "category": "Dining",
   "amount": "120.00",
   "paidByUserId": 61,
   "participantIds": [42, 57, 61],

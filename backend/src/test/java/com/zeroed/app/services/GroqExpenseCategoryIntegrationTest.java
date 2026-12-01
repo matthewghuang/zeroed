@@ -30,6 +30,8 @@ class GroqExpenseCategoryIntegrationTest {
                 provider, 20, 30, Duration.ofMinutes(1), Clock.systemUTC());
 
         List<Example> examples = List.of(
+                new Example("Superstore", "Groceries"),
+                new Example("TV from Superstore", "Shopping"),
                 new Example("Costco groceries", "Groceries"),
                 new Example("Uber to airport", "Transportation"),
                 new Example("Netflix", "Entertainment"),

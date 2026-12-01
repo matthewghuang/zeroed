@@ -4,10 +4,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,13 +14,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.zeroed.app.models.ExpenseCategory;
+
 @Service
 public class ExpenseCategoryService {
-    public static final List<String> CATEGORIES = List.of(
-            "Groceries", "Transportation", "Entertainment", "Utilities", "Dining", "Housing",
-            "Travel", "Healthcare", "Shopping", "Education", "Personal", "Other");
-
-    private static final Set<String> CATEGORY_SET = Set.copyOf(CATEGORIES);
     private static final int MAX_CACHE_ENTRIES = 1000;
     private static final int MAX_RATE_LIMIT_USERS = 10_000;
 
@@ -58,7 +53,7 @@ public class ExpenseCategoryService {
 
     public String classify(String title, String userKey) {
         String normalizedTitle = title.trim().replaceAll("\\s+", " ");
-        if (normalizedTitle.length() < 3 || !provider.isConfigured()) return "Other";
+        if (normalizedTitle.length() < 3 || !provider.isConfigured()) return ExpenseCategory.OTHER;
 
         String cacheKey = normalizedTitle.toLowerCase(Locale.ROOT);
         synchronized (cache) {
@@ -70,10 +65,10 @@ public class ExpenseCategoryService {
         String category;
         try {
             String result = provider.classify(normalizedTitle);
-            if (!CATEGORY_SET.contains(result)) return "Other";
+            if (!ExpenseCategory.isSupported(result)) return ExpenseCategory.OTHER;
             category = result;
         } catch (RuntimeException exception) {
-            return "Other";
+            return ExpenseCategory.OTHER;
         }
 
         synchronized (cache) {
