@@ -55,6 +55,7 @@ function ExpenseView({ selectedGroup, expenseId, members, membersError, currentU
                     if (updatedExpense) setExpense(updatedExpense);
                     setIsEditing(false);
                 }}
+                onExpenseDeleted={onBackToList}
             />
         );
     }
