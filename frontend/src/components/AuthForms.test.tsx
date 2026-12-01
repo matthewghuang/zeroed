@@ -17,7 +17,7 @@ beforeEach(() => {
     vi.mocked(api.post).mockReset();
 });
 
-it('submit a username and password to login', async () => {
+it('submit a valid username and password to login', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: {} });
     vi.mocked(api.post).mockResolvedValueOnce({ data: { ok: true } });
 
@@ -44,7 +44,7 @@ it('submit a username and password to login', async () => {
     });
 });
 
-it('submit a email and password to login', async () => {
+it('submit a valid email and password to login', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: {} });
     vi.mocked(api.post).mockResolvedValueOnce({ data: { ok: true } });
 
@@ -71,7 +71,7 @@ it('submit a email and password to login', async () => {
     });
 });
 
-it('submit a username, email, and password to register', async () => {
+it('submit a valid username, email, and password to register', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: {} });
     vi.mocked(api.post).mockResolvedValueOnce({ data: { ok: true } });
 
@@ -99,5 +99,33 @@ it('submit a username, email, and password to register', async () => {
             email: 'alice@gmail.com',
             password: 'green776',
         });
+    });
+});
+
+it('failed registration with a short username', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: {} });
+
+    render(
+        <MemoryRouter>
+            <RegisterForm onSwitchToLogin={vi.fn()} />
+        </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByLabelText(/username/i), {
+        target: { value: 'a' },
+    });
+    fireEvent.change(screen.getByLabelText(/email/i), {
+        target: { value: 'alice@gmail.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+        target: { value: 'green776' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Sign Up/i }));
+
+    await waitFor(() => {
+        expect(api.post).not.toHaveBeenCalledWith(
+            '/api/auth/register',
+            expect.anything()
+        );
     });
 });
