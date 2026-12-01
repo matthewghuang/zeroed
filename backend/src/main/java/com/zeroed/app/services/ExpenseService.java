@@ -28,6 +28,7 @@ import com.zeroed.app.models.ExpenseSplit;
 import com.zeroed.app.models.ExpenseSplitType;
 import com.zeroed.app.models.GroupMembershipId;
 import com.zeroed.app.models.User;
+import com.zeroed.app.models.UserRole;
 import com.zeroed.app.repositories.ExpenseRepository;
 import com.zeroed.app.repositories.GroupMembershipRepository;
 import com.zeroed.app.repositories.GroupRepository;
@@ -109,7 +110,10 @@ public class ExpenseService {
 
     @Transactional(readOnly = true)
     public List<ExpenseResponse> listExpenses(Long groupId, User requester) {
-        if (!memberships.existsById(new GroupMembershipId(requester.getId(), groupId))) {
+        boolean canView = requester.getRole() == UserRole.ADMIN
+                ? groups.existsById(groupId)
+                : memberships.existsById(new GroupMembershipId(requester.getId(), groupId));
+        if (!canView) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found");
         }
         return expenses.findByGroupId(groupId, NEWEST_FIRST).stream()
@@ -121,7 +125,7 @@ public class ExpenseService {
     public ExpenseResponse getExpense(Long expenseId, User requester) {
         Expense expense = expenses.findById(expenseId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found"));
-        requireMembership(expense, requester);
+        if (requester.getRole() != UserRole.ADMIN) requireMembership(expense, requester);
         return ExpenseResponse.from(expense);
     }
 

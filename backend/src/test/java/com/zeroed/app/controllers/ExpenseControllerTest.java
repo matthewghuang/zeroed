@@ -231,18 +231,15 @@ class ExpenseControllerTest {
         assertEquals(401, response.statusCode(), response.body());
     }
 
-    @ParameterizedTest(name = "non-member with role {0} cannot list expenses")
-    @ValueSource(strings = {"REGULAR", "ADMIN"})
-    void hidesExpenseListsFromNonMembersRegardlessOfRole(String role) throws Exception {
-        createExpense(group.getId(), validRequest());
-        jdbc.update("update users set role = ? where id = ?", role, outsider.getId());
-        HttpClient nonMember = signedIn(outsider);
+    @Test
+    void letsAdminsButNotRegularNonMembersListExpenses() throws Exception {
+        long expenseId = createExpense(group.getId(), validRequest());
+        assertEquals(404, get(signedIn(outsider), expensePath(group.getId())).statusCode());
 
-        var existingGroup = get(nonMember, expensePath(group.getId()));
-        var missingGroup = get(nonMember, expensePath(Long.MAX_VALUE));
-
-        assertEquals(404, existingGroup.statusCode(), existingGroup.body());
-        assertEquals(404, missingGroup.statusCode(), missingGroup.body());
+        jdbc.update("update users set role = 'ADMIN' where id = ?", outsider.getId());
+        HttpClient admin = signedIn(outsider);
+        assertEquals(expenseId, listExpenses(admin, group.getId()).get(0).get("id").longValue());
+        assertEquals(404, get(admin, expensePath(Long.MAX_VALUE)).statusCode());
     }
 
     @Test

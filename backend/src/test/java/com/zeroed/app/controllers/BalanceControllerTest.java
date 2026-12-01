@@ -254,6 +254,19 @@ class BalanceControllerTest {
         assertEquals(first, entries.at("/1/payment"));
         assertEquals("expense", entries.at("/2/type").asString());
         assertEquals(expense, entries.at("/2/expense"));
+
+        jdbc.update("update users set role = ? where id = ?", UserRole.ADMIN.name(), people[5].getId());
+        HttpClient admin = signedIn(people[5]);
+        var adminHistory = get(admin, transactionsPath());
+        assertEquals(200, adminHistory.statusCode(), adminHistory.body());
+        assertEquals(entries, json.readTree(adminHistory.body()));
+        String paymentLocation = full.headers().firstValue("Location").orElseThrow();
+        var adminPayment = get(admin, paymentLocation);
+        assertEquals(200, adminPayment.statusCode(), adminPayment.body());
+        assertEquals(second, json.readTree(adminPayment.body()));
+        Group other = groups.saveAndFlush(new Group("Other", people[0], Currency.getInstance("CAD")));
+        assertEquals(404, get(admin, "/api/groups/" + other.getId() + "/payments/" + second.get("id").longValue()).statusCode());
+        assertEquals(404, mutate(admin, "POST", paymentPath(), paymentRequest(people[1], "1.00", "CAD").toString()).statusCode());
     }
 
     @Test
@@ -296,18 +309,17 @@ class BalanceControllerTest {
     }
 
     @Test
-    void enforcesMembershipWithoutAdminBypassAndDoesNotRequireCsrfForGet() throws Exception {
+    void allowsAdminsToReadBalancesWithoutMembershipAndDoesNotRequireCsrfForGet() throws Exception {
         HttpClient anonymous = newClient();
         assertEquals(401, get(anonymous, balancePath(group)).statusCode());
-        for (UserRole role : new UserRole[]{UserRole.REGULAR, UserRole.ADMIN}) {
-            jdbc.update("update users set role = ? where id = ?", role.name(), people[5].getId());
-            HttpClient outsider = signedIn(people[5]);
-            assertEquals(404, get(outsider, balancePath(group)).statusCode());
-            assertEquals(404, get(outsider, "/api/groups/9223372036854775807/balances").statusCode());
-        }
+        assertEquals(404, get(signedIn(people[5]), balancePath(group)).statusCode());
+        jdbc.update("update users set role = ? where id = ?", UserRole.ADMIN.name(), people[5].getId());
+        HttpClient admin = signedIn(people[5]);
+        assertEquals(withoutTimestamp(balances(client, group)), withoutTimestamp(balances(admin, group)));
+        assertEquals(404, get(admin, "/api/groups/" + Long.MAX_VALUE + "/balances").statusCode());
+        assertEquals(404, get(admin, "/api/groups/" + Long.MAX_VALUE + "/transactions").statusCode());
         memberships.deleteById(new GroupMembershipId(people[4].getId(), group.getId()));
         assertEquals(404, get(signedIn(people[4]), balancePath(group)).statusCode());
-        assertEquals(200, get(client, balancePath(group)).statusCode());
     }
 
     private JsonNode createExpense(Group target, String currency, String amount, User payer, User... participants) throws Exception {

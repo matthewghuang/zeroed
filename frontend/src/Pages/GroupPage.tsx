@@ -32,8 +32,9 @@ function groupBalanceSummary(balance: GroupBalanceResult, currentUser: CurrentUs
     if (balance === null || currentUser === null) return null;
 
     const currency = balance.currencies[0];
-    const net = currency?.members.find((member) => member.userId === currentUser.id)?.net;
-    if (!currency || net === undefined) return 'Balance unavailable';
+    if (!currency) return 'Balance unavailable';
+    const net = currency.members.find((member) => member.userId === currentUser.id)?.net;
+    if (net === undefined) return 'No personal balance';
     if (Number(net) === 0) return 'Settled up!';
     if (net.startsWith('-')) return `You owe ${net.slice(1)} ${currency.currency}`;
     return `You're owed ${net} ${currency.currency}`;
