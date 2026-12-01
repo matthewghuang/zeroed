@@ -50,6 +50,19 @@ textarea:focus-visible,
   justify-content: center;
 }
 
+.btn.btn-zeroed-primary {
+  border-color: var(--zeroed-focus);
+  background-color: var(--zeroed-focus);
+  color: var(--zeroed-surface-dark);
+}
+
+.btn.btn-zeroed-primary:hover,
+.btn.btn-zeroed-primary:active {
+  border-color: #d4a5f3;
+  background-color: #d4a5f3;
+  color: var(--zeroed-surface-dark);
+}
+
 /* Shared responsive application shell */
 .app-shell {
   min-height: 100vh;

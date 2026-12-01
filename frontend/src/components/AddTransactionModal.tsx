@@ -95,7 +95,7 @@ function AddTransactionModal({ groups, initialGroupId, onClose, onCreateGroup, o
         ) : <p className="mb-3">Create a group before adding {kind === "expense" ? "an expense" : "a payment"}.</p>}
 
         <div className="d-grid d-sm-flex justify-content-sm-end gap-2 mt-3">
-          {!activeGroup && <button type="button" className="btn btn-primary touch-target-btn" onClick={onCreateGroup}>Create Group</button>}
+          {!activeGroup && <button type="button" className="btn btn-zeroed-primary touch-target-btn" onClick={onCreateGroup}>Create Group</button>}
           <button type="button" className="btn btn-outline-light touch-target-btn" onClick={onClose} disabled={busy}>Cancel</button>
         </div>
       </div>
