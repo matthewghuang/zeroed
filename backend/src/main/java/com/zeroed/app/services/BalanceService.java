@@ -22,6 +22,7 @@ import com.zeroed.app.dto.GroupMemberResponse;
 import com.zeroed.app.models.Expense;
 import com.zeroed.app.models.GroupMembershipId;
 import com.zeroed.app.models.User;
+import com.zeroed.app.models.UserRole;
 import com.zeroed.app.repositories.ExpenseRepository;
 import com.zeroed.app.repositories.GroupMembershipRepository;
 import com.zeroed.app.repositories.GroupRepository;
@@ -49,7 +50,8 @@ public class BalanceService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public GroupBalanceResponse getBalances(Long groupId, User requester) {
-        if (!memberships.existsById(new GroupMembershipId(requester.getId(), groupId))) {
+        if (requester.getRole() != UserRole.ADMIN
+                && !memberships.existsById(new GroupMembershipId(requester.getId(), groupId))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Group not found");
         }
         var group = groups.findById(groupId)

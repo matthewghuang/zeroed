@@ -439,7 +439,8 @@ describe("GroupPage responsive layout", () => {
     const [roadTrip, roommates] = sampleGroups;
     const lunch = { id: 3, name: "Lunch Club", baseCurrency: "JPY" };
     const weekend = { id: 4, name: "Weekend", baseCurrency: "EUR" };
-    const groups = [...sampleGroups, lunch, weekend];
+    const bookClub = { id: 5, name: "Book Club", baseCurrency: "USD" };
+    const groups = [...sampleGroups, lunch, weekend, bookClub];
     const get = mockedApi.get.getMockImplementation()!;
     let releaseBalance!: () => void;
     const pendingBalance = new Promise<void>((resolve) => { releaseBalance = resolve; });
@@ -453,6 +454,8 @@ describe("GroupPage responsive layout", () => {
         case "/api/groups/3/balances":
           return cardBalanceResponse(lunch, [...roadTripMembers, roommatesMembers[1]], ["500", "0", "-500"]);
         case "/api/groups/4/balances": throw new Error("Network error");
+        case "/api/groups/5/balances":
+          return cardBalanceResponse(bookClub, [roadTripMembers[0], roommatesMembers[1]], ["8.00", "-8.00"]);
         default: return get(url);
       }
     });
@@ -470,6 +473,7 @@ describe("GroupPage responsive layout", () => {
     expect(await card(/Lunch Club/).findByText("Settled up!")).toBeVisible();
     expect(await card(/Weekend/).findByText("Balance unavailable")).toBeVisible();
     expect(card(/Weekend/).queryByText("Settled up!")).not.toBeInTheDocument();
+    expect(await card(/Book Club/).findByText("No personal balance")).toBeVisible();
   });
 
   it("opens the newest-first ledger without waiting for members and returns to it from an expense", async () => {

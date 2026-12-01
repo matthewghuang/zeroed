@@ -170,6 +170,7 @@ class ExpenseMutationControllerTest {
     @Test
     void onlyCreatorCanModifyAnExpenseEvenWhenOtherUsersAreAdmins() throws Exception {
         JsonNode original = createExpense(validRequest());
+        assertEquals(404, get(signedIn(outsider), path(original)).statusCode());
         jdbc.update("update users set role = 'ADMIN' where id in (?, ?)", payer.getId(), outsider.getId());
         HttpClient member = signedIn(payer);
         assertEquals(200, get(member, path(original)).statusCode());
@@ -177,7 +178,7 @@ class ExpenseMutationControllerTest {
         assertEquals(403, mutate(member, "DELETE", path(original), null).statusCode());
 
         HttpClient nonMember = signedIn(outsider);
-        assertEquals(404, get(nonMember, path(original)).statusCode());
+        assertEquals(original, read(nonMember, path(original)));
         assertEquals(404, mutate(nonMember, "PATCH", path(original), "{\"description\":\"Hidden\"}").statusCode());
         assertEquals(404, mutate(nonMember, "DELETE", path(original), null).statusCode());
         assertEquals(original, read(client, path(original)));

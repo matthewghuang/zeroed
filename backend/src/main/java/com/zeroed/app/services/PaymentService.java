@@ -18,6 +18,7 @@ import com.zeroed.app.exceptions.ExpenseRequestException;
 import com.zeroed.app.models.GroupMembershipId;
 import com.zeroed.app.models.Payment;
 import com.zeroed.app.models.User;
+import com.zeroed.app.models.UserRole;
 import com.zeroed.app.repositories.GroupMembershipRepository;
 import com.zeroed.app.repositories.GroupRepository;
 import com.zeroed.app.repositories.PaymentRepository;
@@ -66,7 +67,7 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public PaymentResponse getPayment(Long groupId, Long paymentId, User requester) {
-        requireMembership(groupId, requester);
+        if (requester.getRole() != UserRole.ADMIN) requireMembership(groupId, requester);
         return payments.findByIdAndGroupId(paymentId, groupId).map(PaymentResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
     }

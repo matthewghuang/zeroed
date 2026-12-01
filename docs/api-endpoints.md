@@ -272,21 +272,21 @@ Error behavior:
  
 ### `GET /api/groups/{groupId}/expenses`
 
-List the expenses of a group the caller is a member of, newest first (by `date`, then creation time).
+List a group's expenses newest first (by `date`, then creation time). The caller must be a current group member or have the `ADMIN` role.
 
 Suggested response: `200 OK` with an array of the expense representation above. A group with no expenses returns `[]`.
 
 Errors:
 `401 Unauthorized`: not signed in.
-`404 Not Found`: group does not exist or the caller is not a member. Group existence is not disclosed to non-members.
+`404 Not Found`: the group does not exist or the caller is neither a current member nor an admin.
 
 ### `GET /api/expenses/{expenseId}`
 
-Return one expense for a detail view or for refreshing after an edit. Any current group member may read it; the ADMIN role does not bypass membership.
+Return one expense for a detail view or for refreshing after an edit. Current group members and admins may read it.
 
 Response: `200 OK` with the expense representation.
 
-Errors: `401` when not signed in; `404` when the expense does not exist, is deleted, or belongs to a group the caller is not a member of. A non-member always receives `404`, never `403`, so the endpoint does not disclose whether the expense exists.
+Errors: `401` when not signed in; `404` when the expense does not exist, is deleted, or the caller is neither a current member of its group nor an admin.
 
 ### `PATCH /api/expenses/{expenseId}`
 
@@ -397,11 +397,11 @@ Errors: `400` with field errors for invalid requests, `401` for unauthenticated 
 
 ### `GET /api/groups/{groupId}/payments/{paymentId}`
 
-Returns the saved payment. The caller must be a current member of the group. A missing payment, a payment from another group, or a non-member returns `404`.
+Returns the saved payment. The caller must be a current group member or have the `ADMIN` role. A missing payment, a payment from another group, or a caller without access returns `404`.
 
 ### `GET /api/groups/{groupId}/transactions`
 
-Returns the group's expense and payment history in one array. Each entry is either `{ "type": "expense", "expense": ... }` or `{ "type": "payment", "payment": ... }` and contains the same expense or payment payload as its detail endpoint. Entries are ordered by transaction date, creation time, and ID, all descending, then by type for ties. The endpoint requires current group membership, including for admins. An empty history returns `[]`. The expense list remains expense-only.
+Returns the group's expense and payment history in one array. Each entry is either `{ "type": "expense", "expense": ... }` or `{ "type": "payment", "payment": ... }` and contains the same expense or payment payload as its detail endpoint. Entries are ordered by transaction date, creation time, and ID, all descending, then by type for ties. Current group members and admins may read the history. A missing group or a caller without access returns `404`. An empty history returns `[]`. The expense list remains expense-only.
 
 ## Balances
 
@@ -448,17 +448,18 @@ Semantics:
 - The base-currency section repeats that roster sorted by `userId`; inactive members have zero `paid`, `owed`, and `net`.
 - When nobody has an outstanding net balance, the base-currency section remains present with `transfers: []`.
 - `generatedAt` is the response assembly time. It is not an edit timestamp or cache key.
-- The endpoint is group-scoped and requires membership, including for admins. It does not paginate.
+- Current group members and admins may read the group's balances. The endpoint does not paginate.
 
 Error behavior:
 
 - `401 Unauthorized` — not signed in.
-- `404 Not Found` — group does not exist or the caller is not a member (existence is not disclosed).
+- `404 Not Found` — the group does not exist or the caller is neither a current member nor an admin.
 - `500 Internal Server Error` — persistence failure.
 
 ## Authorization summary
 
 - Unauthenticated requests to protected routes: `401 Unauthorized`.
-- Authenticated users can list only their own groups.
-- Group detail/member routes require membership (or an explicitly defined elevated role).
+- Regular users can list only their own groups. Admins can list all groups.
+- Current group members and admins can read group members, expenses, payments, transaction history, and balances.
+- Admin read access does not grant permission to add members, create expenses or payments, or edit or delete expenses.
 - The server derives the acting user from Spring Security, not from a caller-supplied `userId` field.
