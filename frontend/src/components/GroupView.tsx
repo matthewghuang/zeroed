@@ -6,6 +6,7 @@ import ErrorNotif from './ErrorNotif';
 interface Member {
     id: number;
     email: string;
+    username: string;
 }
 interface GroupViewProps {
     selectedGroup: { id: number; name: string; baseCurrency: string } | null;
@@ -17,7 +18,7 @@ interface GroupViewProps {
 
 
 function GroupView({ selectedGroup, members, onOpenExpenseForm, onOpenExpenseList, onMemberAdded }: GroupViewProps) {
-    const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
     
@@ -29,14 +30,14 @@ function GroupView({ selectedGroup, members, onOpenExpenseForm, onOpenExpenseLis
             setErrorMessage('');
             await api.get('/api/auth/csrf');
 
-            const response = await api.post(`/api/groups/${selectedGroup.id}/members`, { email: email });
+            const response = await api.post(`/api/groups/${selectedGroup.id}/members`, { username: username });
             console.log('Group Member Added successfully', response.data);
             setSuccessMessage("Group Member Added Successfully!");
-            setEmail('');
+            setUsername('');
             onMemberAdded();
         } catch (error: any) {
             console.error('Group Member Addition failed', error);
-            const msg = "Email not authorized as a member."
+            const msg = "Username not authorized as a member."
             setErrorMessage(msg);
         }
     };
@@ -60,11 +61,11 @@ function GroupView({ selectedGroup, members, onOpenExpenseForm, onOpenExpenseLis
             <form onSubmit={handleForm} className="mb-4">
                 <div className="input-group">
                     <input 
-                        type="email" 
+                        type="username" 
                         className="form-control"
-                        placeholder="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
                     />
                     <button type="submit" className="btn btn-outline-light">Add Member</button>
                 </div>
@@ -77,7 +78,7 @@ function GroupView({ selectedGroup, members, onOpenExpenseForm, onOpenExpenseLis
             <ul className="list-group list-group-flush bg-transparent">
                 {members.map((member) => (
                     <li key={member.id} className="list-group-item bg-transparent text-white border-secondary">
-                        {member.email}
+                        {member.username}
                     </li>
                 ))}
             </ul>

@@ -21,6 +21,7 @@ export interface Group {
 interface Member {
     id: number;
     email: string;
+    username: string;
 }
 
 interface GroupPageProps {
