@@ -7,7 +7,6 @@ import ErrorNotif from "./ErrorNotif";
 const splitLabels: Record<ExpenseSplitType, string> = {
   equal: "Equal",
   percentage: "Percentage",
-  ratio: "Ratio",
   exact: "Exact amount",
 };
 const allocationColors = ["#b98bea", "#60c6b6", "#e9a568", "#88b3f3", "#e589ac", "#c3c673", "#c99c91", "#a4c8de", "#e1bd7b", "#9ecb8c"];
@@ -39,10 +38,9 @@ interface SplitFieldsProps {
 export default function ExpenseSplitFields({ type, currency, baseCurrency, rows, membersError, selected, error, custom, onTypeChange, onParticipantChange }: SplitFieldsProps) {
   const typeId = useId();
   const errorId = useId();
-  const unit = type === "percentage" ? "%" : type === "ratio" ? "weight" : currency;
+  const unit = type === "percentage" ? "%" : currency;
   const hint = type === "percentage" ? "Shares must add up to 100%."
-    : type === "ratio" ? "Enter whole-number weights. A weight of 2 gets twice the share of a weight of 1."
-      : `Shares must add up to the expense amount in ${currency}.`;
+    : `Shares must add up to the expense amount in ${currency}.`;
   const entryIndexes = new Map(custom?.entries.map(({ userId }, index) => [userId, index]));
 
   return (

@@ -33,7 +33,7 @@ import com.zeroed.app.dto.ConversionQuote;
 @Entity
 @Table(name = "expenses")
 @Check(name = "expenses_values_check", constraints = "amount_minor > 0 and currency_exponent between 0 and 4 "
-        + "and split_type in ('EQUAL', 'PERCENTAGE', 'RATIO', 'EXACT') and converted_amount_minor >= 0 and exchange_rate > 0")
+        + "and split_type in ('EQUAL', 'PERCENTAGE', 'EXACT') and converted_amount_minor >= 0 and exchange_rate > 0")
 public class Expense {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

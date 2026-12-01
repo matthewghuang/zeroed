@@ -61,7 +61,7 @@ Each membership row points to exactly one user and one group. A `(user_id, group
 - `rate_date` — required provider observation date; can precede recording date on weekends/holidays. Same-currency records use the recording UTC date.
 - `paid_by_user_id` — the member credited with paying. Must be a current member of `group_id` **at creation time** and whenever `paidByUserId` is supplied on edit; once stored it is never re-validated, so an expense whose payer later left the group keeps crediting them.
 - `created_by_user_id` — the member who recorded it, derived from the session. Sole owner of edit and delete rights.
-- `split_type` — `'EQUAL'`, `'PERCENTAGE'`, `'RATIO'`, or `'EXACT'`. Existing expenses remain equal.
+- `split_type` — `'EQUAL'`, `'PERCENTAGE'`, or `'EXACT'`. Existing expenses remain equal.
 - `expense_date` — calendar date of the expense; defaults to the current UTC date; future dates are allowed.
 - `created_at` / `updated_at` — row timestamps stored and returned at microsecond precision; `created_at` is immutable and `updated_at` advances on every successful `PATCH`.
 
@@ -72,7 +72,7 @@ One row per participant of one expense — the debit side of the balance.
 - `expense_id` — foreign key to `expenses.id`, part of the composite primary key, `ON DELETE CASCADE` (deleting an expense deletes its split rows in the same statement).
 - `user_id` — foreign key to `users.id`, part of the composite primary key, `ON DELETE RESTRICT`.
 - `amount_minor` — this participant's share in the group's **base currency** and its ISO exponent; `>= 0`. Shares sum exactly to `expenses.converted_amount_minor`, including when conversion rounds the total to zero.
-- `split_value` — nullable `numeric(13,4)`. Null for equal shares. Otherwise stores the member's percentage, ratio weight, or exact amount in the expense currency.
+- `split_value` — nullable `numeric(13,4)`. Null for equal shares. Otherwise stores the member's percentage or exact amount in the expense currency.
 
 Creation converts the original total once using decimal `HALF_UP` rounding to base minor units, then persists the expense, locked rate/date, converted total, and all splits in one transaction. Equal splits assign remainder minor units by ascending user ID. Custom splits assign remainder minor units by largest fractional share, breaking ties by ascending user ID. Balance reads credit `converted_amount_minor` and debit stored split amounts; they never fetch rates or recalculate shares.
 

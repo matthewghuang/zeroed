@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 const HANDLE_SIZE = 32; // Keep in sync with the hit target in index.css.
 const MIN_SEGMENT_WIDTH = 44;
-const MAX_WEIGHT = 999_999_999;
 
 interface AllocationBarProps {
   names: string[];
@@ -64,10 +63,8 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
             {layout.dividers.map(({ x, lane }, index) => {
               const left = units[index];
               const pair = left + units[index + 1];
-              const min = digits === 0 ? Math.max(0, pair - MAX_WEIGHT) : 0;
-              const max = digits === 0 ? Math.min(pair, MAX_WEIGHT) : pair;
               const move = (value: number) => {
-                const next = Math.max(min, Math.min(max, value));
+                const next = Math.max(0, Math.min(pair, value));
                 if (next !== left) onChange(index, next, pair - next);
               };
               const onKeyDown = (event: KeyboardEvent) => {
@@ -76,8 +73,8 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
                   case "ArrowRight": case "ArrowUp": move(left + arrowStep); break;
                   case "PageDown": move(left - 10 * arrowStep); break;
                   case "PageUp": move(left + 10 * arrowStep); break;
-                  case "Home": move(min); break;
-                  case "End": move(max); break;
+                  case "Home": move(0); break;
+                  case "End": move(pair); break;
                   default: return;
                 }
                 event.preventDefault();
@@ -87,7 +84,7 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
                   {lane > 0 && <div aria-hidden="true" className="split-chart-connector" style={{ height: lane * HANDLE_SIZE }} />}
                   <div role="slider" tabIndex={0} className="split-chart-handle" style={{ top: lane * HANDLE_SIZE }}
                     aria-label={`Adjust ${names[index]} and ${names[index + 1]}`} aria-describedby={helpId}
-                    aria-valuemin={min / scale} aria-valuemax={max / scale} aria-valuenow={left / scale}
+                    aria-valuemin={0} aria-valuemax={pair / scale} aria-valuenow={left / scale}
                     aria-valuetext={`${names[index]}: ${formatValue(left)}; ${names[index + 1]}: ${formatValue(pair - left)}`}
                     onKeyDown={onKeyDown}
                     onPointerDown={(event) => {

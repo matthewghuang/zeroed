@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { AxiosError } from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import api, { type Expense, type ExpenseSplitType } from "../api";
@@ -59,7 +59,11 @@ describe("Expense splits", () => {
 
   it("creates an equal split without custom values and keeps the payer independent", async () => {
     open();
-    expect(screen.getByRole("combobox", { name: "Split type" })).toHaveDisplayValue("Equal");
+    const picker = screen.getByRole("combobox", { name: "Split type" });
+    expect(picker).toHaveDisplayValue("Equal");
+    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Equal", "Percentage", "Exact amount",
+    ]);
     fireEvent.click(screen.getByRole("checkbox", { name: "You" }));
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "10");
     await quote();
@@ -71,7 +75,6 @@ describe("Expense splits", () => {
 
   it.each([
     ["percentage", "%", ["60.1250", "39.8750", "0"]],
-    ["ratio", "weight", ["1", "3", "0"]],
     ["exact", "CAD", ["1.25", "8.75", "0"]],
   ])("creates a %s split with the entered decimal strings", async (type, unit, values) => {
     open();
@@ -87,7 +90,6 @@ describe("Expense splits", () => {
 
   it.each([
     ["percentage", "%", ["60.125", "39.875"], ["25.0001", "74.9999"]],
-    ["ratio", "weight", ["3", "1"], ["0", "4"]],
     ["exact", "USD", ["2.50", "7.50"], ["6.25", "3.75"]],
   ] as const)("loads and replaces saved %s values rather than CAD allocations", async (type, unit, before, after) => {
     open(saved(type, before));
@@ -105,7 +107,7 @@ describe("Expense splits", () => {
   });
 
   it("switches a custom split to equal without replacing its former participant", async () => {
-    open(saved("ratio", ["1", "3"]), [members[0], members[2]]);
+    open(saved("percentage", ["25", "75"]), [members[0], members[2]]);
     splitType("equal");
     await submit("Save Changes");
     expect(patch).toHaveBeenCalledWith(editPath, { description: "Museum", splitType: "equal" });

@@ -341,23 +341,33 @@ class ExpenseMutationControllerTest {
     }
 
     @Test
-    void changesSplitTypesAndAllocatesLargeRatiosWithoutOverflow() throws Exception {
+    void rejectsRatioForCreationAndEditing() throws Exception {
+        ObjectNode request = customRequest("ratio", "10", "CAD");
+        request.putArray("splits").add(split(creator, "1")).add(split(third, "3"));
+        assertInvalid(mutate(client, "POST", expensePath(), request.toString()), "splitType");
         JsonNode original = createExpense(validRequest());
-        assertInvalid(mutate(client, "PATCH", path(original), "{\"splitType\":\"ratio\"}"), "splits");
-        ObjectNode request = json.createObjectNode().put("splitType", "ratio").put("amount", "999999999.99");
-        request.putArray("splits").add(split(third, "999999999")).add(split(creator, "999999999"));
-        JsonNode ratio = patch(original, request.toString());
-        assertEquals("ratio", ratio.path("splitType").asString());
-        assertEquals(json.createArrayNode().add(allocated(creator, "999999999", "500000000.00"))
-                .add(allocated(third, "999999999", "499999999.99")), ratio.path("splits"));
+        assertInvalid(mutate(client, "PATCH", path(original), request.toString()), "splitType");
+        assertEquals(original, read(client, path(original)));
+    }
+
+    @Test
+    void switchesFromEqualToPercentageAndBack() throws Exception {
+        JsonNode original = createExpense(validRequest());
+        assertInvalid(mutate(client, "PATCH", path(original), "{\"splitType\":\"percentage\"}"), "splits");
+        ObjectNode request = json.createObjectNode().put("splitType", "percentage").put("amount", "999999999.99");
+        request.putArray("splits").add(split(third, "50")).add(split(creator, "50"));
+        JsonNode percentage = patch(original, request.toString());
+        assertEquals("percentage", percentage.path("splitType").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "50", "500000000.00"))
+                .add(allocated(third, "50", "499999999.99")), percentage.path("splits"));
 
         JsonNode edited = patch(original, "{\"amount\":\"0.01\"}");
-        assertEquals(json.createArrayNode().add(allocated(creator, "999999999", "0.01"))
-                .add(allocated(third, "999999999", "0.00")), edited.path("splits"));
-        ObjectNode weights = json.createObjectNode();
-        weights.putArray("splits").add(split(creator, "1")).add(split(third, "3"));
-        assertEquals(json.createArrayNode().add(allocated(creator, "1", "0.00"))
-                .add(allocated(third, "3", "0.01")), patch(original, weights.toString()).path("splits"));
+        assertEquals(json.createArrayNode().add(allocated(creator, "50", "0.01"))
+                .add(allocated(third, "50", "0.00")), edited.path("splits"));
+        ObjectNode percentages = json.createObjectNode();
+        percentages.putArray("splits").add(split(creator, "25")).add(split(third, "75"));
+        assertEquals(json.createArrayNode().add(allocated(creator, "25", "0.00"))
+                .add(allocated(third, "75", "0.01")), patch(original, percentages.toString()).path("splits"));
         JsonNode equal = patch(original, "{\"splitType\":\"equal\"}");
         assertEquals("equal", equal.path("splitType").asString());
         assertEquals(json.createArrayNode().add(allocated(creator, null, "0.01"))
@@ -396,32 +406,29 @@ class ExpenseMutationControllerTest {
 
     @Test
     void rejectsInvalidCustomSplitInputsBeforeSaving() throws Exception {
-        ObjectNode ratio = customRequest("ratio", "10", "CAD");
         ObjectNode percentage = customRequest("percentage", "10", "CAD");
         ObjectNode exact = customRequest("exact", "10", "CAD");
-        var validRatio = json.createArrayNode().add(split(creator, "1"));
+        var validPercentage = json.createArrayNode().add(split(creator, "100"));
         ObjectNode equal = validRequest();
         equal.remove("participantIds");
         for (ObjectNode invalid : new ObjectNode[] {
-                ratio.deepCopy(),
-                ratio.deepCopy().set("splits", json.createArrayNode()),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "0"))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "1.5"))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "-1"))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "1").put("amount", "2"))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "1").put("value", 1))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(creator, "1")).add(split(creator, "2"))),
-                ratio.deepCopy().set("splits", json.createArrayNode().add(split(outsider, "1"))),
+                percentage.deepCopy(),
+                percentage.deepCopy().set("splits", json.createArrayNode()),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "-1"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100").put("amount", "2"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100").put("value", 100))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "50")).add(split(creator, "50"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(outsider, "100"))),
                 percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "99.9999"))),
                 percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100.00001"))),
                 exact.deepCopy().set("splits", json.createArrayNode().add(split(creator, "10.001"))),
                 exact.deepCopy().set("splits", json.createArrayNode().add(split(creator, "9.99"))),
-                equal.set("splits", validRatio)
+                equal.set("splits", validPercentage)
         }) {
             assertInvalid(mutate(client, "POST", expensePath(), invalid.toString()), "splits");
         }
-        assertInvalid(mutate(client, "POST", expensePath(), ratio.putNull("splitType").toString()), "splitType");
-        ObjectNode conflict = validRequest().put("splitType", "ratio").set("splits", validRatio);
+        assertInvalid(mutate(client, "POST", expensePath(), percentage.putNull("splitType").toString()), "splitType");
+        ObjectNode conflict = validRequest().put("splitType", "percentage").set("splits", validPercentage);
         assertInvalid(mutate(client, "POST", expensePath(), conflict.toString()), "participantIds");
         assertEquals(json.createArrayNode(), read(client, expensePath()));
     }

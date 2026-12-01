@@ -6,7 +6,7 @@ export interface MemberProfile {
   email: string;
 }
 
-export type ExpenseSplitType = "equal" | "percentage" | "ratio" | "exact";
+export type ExpenseSplitType = "equal" | "percentage" | "exact";
 
 export interface Expense {
   id: number;

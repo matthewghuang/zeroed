@@ -71,7 +71,7 @@ public class ExpenseService {
         }
         validateSplitSelection(split, type, true, members, errors);
         List<Participant> participants = resolveParticipants(split, type, members, null);
-        var weightSum = ExpenseAllocation.validate(type, participants, request.amountMinor(),
+        ExpenseAllocation.validate(type, participants, request.amountMinor(),
                 request.currency().getDefaultFractionDigits());
 
         LocalDate date = request.date() == null ? LocalDate.now(ZoneOffset.UTC) : request.date();
@@ -79,7 +79,7 @@ public class ExpenseService {
                 Currency.getInstance(group.getBaseCurrency()));
         Expense expense = new Expense(group, request.description(), request.category(), request.amountMinor(), request.currency(),
                 members.get(payerId), creator, date, conversion);
-        ExpenseAllocation.apply(expense, type, participants, weightSum);
+        ExpenseAllocation.apply(expense, type, participants);
         return ExpenseResponse.from(expenses.saveAndFlush(expense));
     }
 
@@ -146,9 +146,9 @@ public class ExpenseService {
         boolean updateConversion = request.amount() != null || request.currency() != null;
         if (updateConversion || type != previousType || split.participantIds() != null || split.values() != null) {
             List<Participant> participants = resolveParticipants(split, type, members, expense);
-            var weightSum = ExpenseAllocation.validate(type, participants, amountMinor, currency.getDefaultFractionDigits());
+            ExpenseAllocation.validate(type, participants, amountMinor, currency.getDefaultFractionDigits());
             if (updateConversion) expense.applyConversion(conversionForUpdate(expense, amountMinor, currency));
-            ExpenseAllocation.apply(expense, type, participants, weightSum);
+            ExpenseAllocation.apply(expense, type, participants);
         }
         expense.update(request.description() == null ? expense.getDescription() : request.description(),
                 request.category() == null ? expense.getCategory() : request.category(),

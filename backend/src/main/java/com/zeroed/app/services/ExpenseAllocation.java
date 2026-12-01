@@ -19,14 +19,11 @@ final class ExpenseAllocation {
 
     private ExpenseAllocation() {}
 
-    static BigDecimal validate(ExpenseSplitType type, List<Participant> participants, long amountMinor, int exponent) {
+    static void validate(ExpenseSplitType type, List<Participant> participants, long amountMinor, int exponent) {
         BigDecimal sum = BigDecimal.ZERO;
-        if (type == ExpenseSplitType.EQUAL) return sum;
+        if (type == ExpenseSplitType.EQUAL) return;
         for (Participant participant : participants) {
             BigDecimal value = participant.value();
-            if (type == ExpenseSplitType.RATIO && value.scale() > 0) {
-                throw ExpenseRequestException.invalid("splits", "ratio values must be whole numbers");
-            }
             if (type == ExpenseSplitType.EXACT && value.scale() > exponent) {
                 throw ExpenseRequestException.invalid("splits", "exact values must use the expense currency's precision");
             }
@@ -38,11 +35,6 @@ final class ExpenseAllocation {
                     throw ExpenseRequestException.invalid("splits", "percentage values must sum to 100");
                 }
             }
-            case RATIO -> {
-                if (sum.signum() == 0) {
-                    throw ExpenseRequestException.invalid("splits", "at least one ratio value must be positive");
-                }
-            }
             case EXACT -> {
                 if (sum.compareTo(BigDecimal.valueOf(amountMinor, exponent)) != 0) {
                     throw ExpenseRequestException.invalid("splits", "exact values must sum to the expense amount");
@@ -50,10 +42,9 @@ final class ExpenseAllocation {
             }
             default -> throw new IllegalStateException("Expected a custom split type");
         }
-        return sum;
     }
 
-    static void apply(Expense expense, ExpenseSplitType type, List<Participant> participants, BigDecimal weightSum) {
+    static void apply(Expense expense, ExpenseSplitType type, List<Participant> participants) {
         long total = expense.getConvertedAmountMinor();
         int count = participants.size();
         List<Expense.Share> shares = new ArrayList<>(count);
@@ -68,7 +59,6 @@ final class ExpenseAllocation {
         } else {
             BigDecimal multiplier = switch (type) {
                 case PERCENTAGE -> BigDecimal.valueOf(total, 2);
-                case RATIO -> BigDecimal.valueOf(total);
                 case EXACT -> expense.getExchangeRate().movePointRight(expense.getBaseCurrencyExponent());
                 default -> throw new IllegalStateException("Expected a custom split type");
             };
@@ -78,16 +68,8 @@ final class ExpenseAllocation {
             for (int index = 0; index < count; index++) {
                 Participant participant = participants.get(index);
                 BigDecimal weighted = participant.value().multiply(multiplier);
-                BigDecimal floor;
-                BigDecimal remainder;
-                if (type == ExpenseSplitType.RATIO) {
-                    BigDecimal[] division = weighted.divideAndRemainder(weightSum);
-                    floor = division[0];
-                    remainder = division[1];
-                } else {
-                    floor = weighted.setScale(0, RoundingMode.DOWN);
-                    remainder = weighted.subtract(floor);
-                }
+                BigDecimal floor = weighted.setScale(0, RoundingMode.DOWN);
+                BigDecimal remainder = weighted.subtract(floor);
                 amounts[index] = floor.longValueExact();
                 remaining -= amounts[index];
                 remainders.add(new Remainder(index, remainder, participant.user().getId()));

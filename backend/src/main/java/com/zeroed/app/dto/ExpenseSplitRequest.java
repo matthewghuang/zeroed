@@ -20,11 +20,10 @@ public record ExpenseSplitRequest(ExpenseSplitType type, List<Long> participantI
             type = switch (node.isString() ? node.asString() : "") {
                 case "equal" -> ExpenseSplitType.EQUAL;
                 case "percentage" -> ExpenseSplitType.PERCENTAGE;
-                case "ratio" -> ExpenseSplitType.RATIO;
                 case "exact" -> ExpenseSplitType.EXACT;
                 default -> null;
             };
-            if (type == null) errors.put("splitType", "must be equal, percentage, ratio, or exact");
+            if (type == null) errors.put("splitType", "must be equal, percentage, or exact");
         }
         List<Long> ids = body.has("participantIds")
                 ? ExpenseRequestValidation.participantIds(body.get("participantIds"), errors) : null;

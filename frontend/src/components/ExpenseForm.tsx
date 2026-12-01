@@ -98,9 +98,8 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const digits = splitType === "exact" ? currencyPrecision : splitType === "percentage" ? 4 : 0;
   const exactAmount = splitType === "exact" ? splitUnits(amount, digits) : null;
   const expectedTotal = splitType === "exact" ? exactAmount : splitType === "percentage" ? 100 * 10 ** digits : null;
-  const defaultTotal = splitType === "ratio" ? 10 * selectedRows.length : expectedTotal;
-  const makeEvenValue = (index: number) => defaultTotal === null ? ""
-    : splitValue(evenShare(defaultTotal, selectedRows.length, index), digits, splitType === "exact");
+  const makeEvenValue = (index: number) => expectedTotal === null ? ""
+    : splitValue(evenShare(expectedTotal, selectedRows.length, index), digits, splitType === "exact");
   const draft = splitType === "equal" ? undefined : memberSelection.splitValues?.[splitType];
   const entries = splitType === "equal" ? [] : selectedRows.map(({ id }, index) => {
     let saved = typeChanged ? undefined : savedSplits.get(id)?.value;
@@ -112,7 +111,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
   const parsed = entries.map(({ value }) => splitUnits(value, digits));
   const units = parsed.every((value) => value !== null) ? parsed : null;
   const total = units?.reduce((sum, value) => sum + value, 0) ?? 0;
-  const customValid = units !== null && total > 0 && (splitType === "ratio" || total === expectedTotal);
+  const customValid = units !== null && total > 0 && total === expectedTotal;
   const replaceCustom = splitType !== "equal" && (typeChanged || participantsChanged || entries.some(({ userId, value }) =>
     splitUnits(value, 4) !== splitUnits(savedSplits.get(userId)?.value ?? "", 4)));
   const replaceEqual = splitType === "equal" && participantsChanged;
@@ -127,8 +126,6 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
     splitError = changedAmountOrCurrency ? `To save the new amount or currency, replace the shares. ${detail}` : detail;
   } else if (splitType === "percentage" && !customValid) {
     splitError = "Enter nonnegative percentages with at most four decimal places that add up to 100%.";
-  } else if (splitType === "ratio" && !customValid) {
-    splitError = "Enter whole-number weights from 0 to 999,999,999, with at least one positive weight.";
   }
   const canSubmit = members !== null && quote && quote.amount === amount && quote.currency === currency
     && !quoteLoading && !quoteError && !splitError && (splitType === "equal" || customValid);
@@ -312,7 +309,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
             onTypeChange={setSplitType} onParticipantChange={changeParticipant}
             custom={splitType === "equal" ? null : {
               entries, units: customValid ? units : null, total, digits, onValuesChange: changeValues,
-              onEvenSplit: defaultTotal !== null && selectedRows.length > 1
+              onEvenSplit: expectedTotal !== null && selectedRows.length > 1
                 ? () => changeValues(selectedRows.map(({ id }, index) => [id, makeEvenValue(index)]))
                 : undefined,
             }} />

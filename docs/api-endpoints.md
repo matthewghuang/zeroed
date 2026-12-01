@@ -180,7 +180,7 @@ Each expense carries its original ISO 4217 currency and amount, plus its group's
 }
 ```
 
-`splitType` is `equal`, `percentage`, `ratio`, or `exact`. Entries in `splits` are sorted by `userId`. Each entry's `amount` is the allocated amount in the **group base currency**. Custom split entries also return `value` as a decimal string: the percentage, ratio weight, or exact amount in the expense currency. Exact values use the expense currency's precision.
+`splitType` is `equal`, `percentage`, or `exact`. Entries in `splits` are sorted by `userId`. Each entry's `amount` is the allocated amount in the **group base currency**. Custom split entries also return `value` as a decimal string: the percentage or exact amount in the expense currency. Exact values use the expense currency's precision.
 
 ### `POST /api/expenses/classify`
 
@@ -227,7 +227,7 @@ Same request/response as creation preview, restricted to the expense creator whi
 | `currency`       | yes      | Uppercase ISO 4217 code recognized by Java's `Currency` with a minor-unit exponent from 0 through 4. Codes without a defined minor unit, including `XXX` and `XTS`, are unsupported. |
 | `date`           | no       | Valid `YYYY-MM-DD`; defaults to the current UTC date. Future dates are allowed (pre-logging a planned expense).                                                                      |
 | `paidByUserId`   | no       | Integer user ID; must be a current member of the group. Defaults to the authenticated creator when omitted. The payer need not participate. |
-| `splitType`      | no       | `equal` (default), `percentage`, `ratio`, or `exact`. |
+| `splitType`      | no       | `equal` (default), `percentage`, or `exact`. |
 | `participantIds` | no       | Equal only. Non-empty array of unique integer user IDs, all current group members. When omitted, all current group members participate. |
 | `splits`         | custom only | Required for custom splits. Non-empty array of `{"userId": 42, "value": "60"}` entries. IDs must be unique integers and current group members. Do not send `participantIds` with custom splits. |
 
@@ -236,10 +236,9 @@ Same request/response as creation preview, restricted to the expense creator whi
 | Split type   | Value rules |
 | ------------ | ----------- |
 | `percentage` | Up to four fractional digits. Values must sum to exactly `100`. |
-| `ratio`      | Whole-number weights. At least one weight must be positive. For example, `1` and `3` allocate one quarter and three quarters. |
 | `exact`      | Up to the expense currency's fractional precision. Values must sum to the original `amount`, not `convertedAmount`. |
 
-All allocations sum to `convertedAmount` in base-currency minor units. Equal splits divide the converted total evenly and give any remaining minor units to the lowest user IDs. Percentage and ratio splits apply their shares to the rounded converted total. Exact splits convert the original shares using the locked exchange rate without rounding each share separately. For custom splits, the server takes the whole minor units of each share, then gives remaining minor units to the shares with the largest fractional remainders, breaking ties by ascending user ID. Zero shares and a zero converted total are allowed.
+All allocations sum to `convertedAmount` in base-currency minor units. Equal splits divide the converted total evenly and give any remaining minor units to the lowest user IDs. Percentage splits apply their shares to the rounded converted total. Exact splits convert the original shares using the locked exchange rate without rounding each share separately. For custom splits, the server takes the whole minor units of each share, then gives remaining minor units to the shares with the largest fractional remainders, breaking ties by ascending user ID. Zero shares and a zero converted total are allowed.
 
 Only omitted optional fields receive defaults. Explicit `null` values are invalid. Money must be a JSON string; IDs must be JSON integers, not strings or fractional numbers. Expense creation requires group membership even for admins.
 

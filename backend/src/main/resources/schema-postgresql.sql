@@ -15,7 +15,7 @@ BEGIN
         ) THEN
             ALTER TABLE expenses ADD CONSTRAINT expenses_values_check CHECK (
                 amount_minor > 0 AND currency_exponent BETWEEN 0 AND 4
-                AND split_type IN (''EQUAL'', ''PERCENTAGE'', ''RATIO'', ''EXACT'')
+                AND split_type IN (''EQUAL'', ''PERCENTAGE'', ''EXACT'')
                 AND converted_amount_minor >= 0 AND exchange_rate > 0
             );
         END IF;
