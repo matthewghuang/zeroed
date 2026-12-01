@@ -26,7 +26,7 @@ describe("Header CSS wordmark", () => {
     expect(within(banner).queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
-  it("renders an icon and text label for every top navigation control and invokes callbacks", async () => {
+  it("renders implemented navigation controls and invokes their callbacks", async () => {
     const user = userEvent.setup();
     const onSelectGroupsOverview = vi.fn();
     const onAddExpense = vi.fn();
@@ -55,11 +55,12 @@ describe("Header CSS wordmark", () => {
       within(primaryNav).getByRole("link", { name: "Groups" }),
       addExpenseButton,
       within(primaryNav).getByRole("button", { name: "Add Payment" }),
-      within(primaryNav).getByRole("button", { name: "Balance" }),
-      within(banner).getByRole("button", { name: "Notifs" }),
-      within(banner).getByRole("button", { name: "Profile" }),
       within(banner).getByRole("button", { name: "Logout" }),
     ];
+
+    expect(within(primaryNav).queryByRole("button", { name: "Balance" })).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button", { name: "Notifs" })).not.toBeInTheDocument();
+    expect(within(banner).queryByRole("button", { name: "Profile" })).not.toBeInTheDocument();
 
     for (const control of navControls) {
       const icon = control.querySelector("svg");
@@ -148,7 +149,7 @@ describe("Header CSS wordmark", () => {
     });
     expect(within(primaryNav).getByRole("button", { name: "Add Expense" })).toBeInTheDocument();
     expect(within(primaryNav).getByRole("button", { name: "Add Payment" })).toBeInTheDocument();
-    expect(within(primaryNav).getByRole("button", { name: "Balance" })).toBeInTheDocument();
+    expect(within(primaryNav).queryByRole("button", { name: "Balance" })).not.toBeInTheDocument();
     expect(within(primaryNav).queryByRole("button", { name: "Expenses" })).not.toBeInTheDocument();
   });
 

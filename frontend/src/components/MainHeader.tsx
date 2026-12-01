@@ -186,10 +186,6 @@ function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef,
               <AddPaymentIcon />
               <span>Add Payment</span>
             </button>
-            <button type="button" className="main-header-nav-item">
-              <BalanceIcon />
-              <span>Balance</span>
-            </button>
           </>
         ) : (
           <div ref={dropdownRef} className="main-header-dropdown">
@@ -260,26 +256,6 @@ function MainHeader({ onSelectGroupsOverview, onAddExpense, addExpenseButtonRef,
       </nav>
 
       <div className="main-header-actions d-flex align-items-center gap-1 ms-md-auto">
-        {isDesktop && (
-          <>
-            <button type="button" className="main-header-nav-item">
-              <NavIcon>
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-              </NavIcon>
-              <span>Notifs</span>
-            </button>
-
-            <button type="button" className="main-header-nav-item">
-              <NavIcon>
-                <circle cx="12" cy="8" r="4" />
-                <path d="M20 21a8 8 0 1 0-16 0" />
-              </NavIcon>
-              <span>Profile</span>
-            </button>
-          </>
-        )}
-
         {onSignOut && (
           <button
             type="button"
