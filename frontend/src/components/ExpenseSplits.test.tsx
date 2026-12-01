@@ -21,7 +21,9 @@ const post = vi.mocked(api.post);
 const patch = vi.mocked(api.patch);
 const createPath = "/api/groups/1/expenses";
 const editPath = "/api/expenses/7";
-const splitType = (value: string) => fireEvent.change(screen.getByRole("combobox", { name: "Split type" }), { target: { value } });
+const splitLabels: Record<ExpenseSplitType, string> = { equal: "Equal", percentage: "Percentage", exact: "Exact amount" };
+const splitPicker = () => within(screen.getByRole("group", { name: "Split type" }));
+const splitType = (type: ExpenseSplitType) => fireEvent.click(splitPicker().getByRole("button", { name: splitLabels[type] }));
 const share = (name: string) => screen.getByRole("textbox", { name });
 const enter = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
 const quote = () => act(() => vi.advanceTimersByTimeAsync(250));
@@ -66,11 +68,10 @@ describe("Expense splits", () => {
 
   it("creates an equal split without custom values and keeps the payer independent", async () => {
     open();
-    const picker = screen.getByRole("combobox", { name: "Split type" });
-    expect(picker).toHaveDisplayValue("Equal");
-    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Equal", "Percentage", "Exact amount",
-    ]);
+    const picker = splitPicker();
+    expect(picker.getByRole("button", { name: "Equal", pressed: true })).toBeVisible();
+    expect(picker.getByRole("button", { name: "Percentage", pressed: false })).toBeVisible();
+    expect(picker.getByRole("button", { name: "Exact amount", pressed: false })).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "You" }));
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "10");
     await quote();
@@ -123,10 +124,11 @@ describe("Expense splits", () => {
   it.each([
     ["percentage", "%", ["60.1250", "39.8750", "0"]],
     ["exact", "CAD", ["1.25", "8.75", "0"]],
-  ])("creates a %s split with the entered decimal strings", async (type, unit, values) => {
+  ] as const)("creates a %s split with the entered decimal strings", async (type, unit, values) => {
     open();
     enter(screen.getByRole("spinbutton", { name: "Amount (CAD):" }), "10");
     splitType(type);
+    expect(splitPicker().getByRole("button", { pressed: true })).toHaveAccessibleName(splitLabels[type]);
     ["You", "bob@example.com", "charlie@example.com"].forEach((name, index) => enter(share(`Share for ${name} (${unit})`), values[index]));
     await quote();
     await submit("Create Expense");
@@ -140,7 +142,7 @@ describe("Expense splits", () => {
     ["exact", "USD", ["2.50", "7.50"], ["6.25", "3.75"], ["9.38 CAD", "5.62 CAD"]],
   ] as const)("loads saved %s values and recalculates the cash shares on edit", async (type, unit, before, after, cash) => {
     open(saved(type, before));
-    expect(screen.getByRole("combobox", { name: "Split type" })).toHaveValue(type);
+    expect(splitPicker().getByRole("button", { pressed: true })).toHaveAccessibleName(splitLabels[type]);
     const yours = share(`Share for You (${unit})`);
     const bobs = share(`Share for bob@example.com (${unit})`);
     expect(yours).toHaveValue(before[0]);

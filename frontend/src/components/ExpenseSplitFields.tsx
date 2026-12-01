@@ -4,11 +4,11 @@ import { splitValue } from "../expenseSplits";
 import AllocationBar from "./AllocationBar";
 import ErrorNotif from "./ErrorNotif";
 
-const splitLabels: Record<ExpenseSplitType, string> = {
-  equal: "Equal",
-  percentage: "Percentage",
-  exact: "Exact amount",
-};
+const splitOptions: { value: ExpenseSplitType; label: string }[] = [
+  { value: "equal", label: "Equal" },
+  { value: "percentage", label: "Percentage" },
+  { value: "exact", label: "Exact amount" },
+];
 const allocationColors = ["#b98bea", "#60c6b6", "#e9a568", "#88b3f3", "#e589ac", "#c3c673", "#c99c91", "#a4c8de", "#e1bd7b", "#9ecb8c"];
 
 function allocationColor(index: number) {
@@ -48,12 +48,13 @@ export default function ExpenseSplitFields({ type, currency, cashCurrency, rows,
   return (
     <fieldset className="mt-3">
       <legend className="fs-6 fw-semibold mb-2">Split among members</legend>
-      <div className="form-floating mb-2">
-        <select id={typeId} className="form-select" value={type}
-          onChange={(event) => onTypeChange(event.target.value as ExpenseSplitType)}>
-          {Object.entries(splitLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-        <label htmlFor={typeId} className="text-body-secondary">Split type</label>
+      <p id={typeId} className="small text-white-50 mb-1">Split type</p>
+      <div className="btn-group btn-group-sm w-100 mb-2" role="group" aria-labelledby={typeId}>
+        {splitOptions.map(({ value, label }) => (
+          <button key={value} type="button" aria-pressed={type === value}
+            className={`btn touch-target-btn ${type === value ? "btn-zeroed-primary" : "btn-outline-light"}`}
+            onClick={() => onTypeChange(value)}>{label}</button>
+        ))}
       </div>
       {rows === null && (membersError
         ? <ErrorNotif message={membersError} />
