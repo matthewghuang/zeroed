@@ -7,7 +7,7 @@ import AppShell from '../components/AppShell';
 import MobileBottomNav from '../components/MobileBottomNav';
 import AddExpenseModal from '../components/AddExpenseModal';
 import AddPaymentModal from '../components/AddPaymentModal';
-import useGroupBalance from '../components/useGroupBalance';
+import useGroupBalance, { type GroupBalanceResult } from '../components/useGroupBalance';
 import bgImage from '../assets/zeroedBG.png';
 import GroupView from '../components/GroupView';
 import ErrorNotif from '../components/ErrorNotif';
@@ -25,6 +25,46 @@ interface GroupPageProps {
     onGroupsLoaded: (groups: Group[]) => void;
 }
 
+type CurrentUser = { email: string } | 'error' | null;
+
+function groupBalanceSummary(balance: GroupBalanceResult, currentUser: CurrentUser) {
+    if (balance === 'error' || currentUser === 'error') return 'Balance unavailable';
+    if (balance === null || currentUser === null) return 'Loading balance…';
+
+    const currency = balance.currencies[0];
+    const userId = balance.members.find((member) => member.email === currentUser.email)?.id;
+    const net = currency?.members.find((member) => member.userId === userId)?.net;
+    if (!currency || net === undefined) return 'Balance unavailable';
+    if (Number(net) === 0) return 'Settled up!';
+    if (net.startsWith('-')) return `You owe ${net.slice(1)} ${currency.currency}`;
+    return `You're owed ${net} ${currency.currency}`;
+}
+
+function GroupCard({ group, currentUser, refreshKey }: {
+    group: Group;
+    currentUser: CurrentUser;
+    refreshKey: number;
+}) {
+    const balance = useGroupBalance(group.id, refreshKey);
+    return (
+        <li>
+            <article className="h-100">
+                <Link className="group-card text-white text-decoration-none shadow-lg" to={`/groups/${group.id}`}>
+                    <div className="d-flex align-items-start justify-content-between gap-3">
+                        <h2 className="h4 group-card-title text-break mb-0">{group.name}</h2>
+                        <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
+                    </div>
+                    <p className="fw-semibold text-break mt-3 mb-0">{groupBalanceSummary(balance, currentUser)}</p>
+                    <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-3 pt-3">
+                        <span>View transactions</span>
+                        <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
+                    </div>
+                </Link>
+            </article>
+        </li>
+    );
+}
+
 function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const { groupId } = useParams();
     const [isCreatingGroup, setIsCreatingGroup] = useState(false);
@@ -34,30 +74,33 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
     const [errorMessage, setErrorMessage] = useState('');
     const [isQuickExpenseModalOpen, setIsQuickExpenseModalOpen] = useState(false);
     const [paymentModal, setPaymentModal] = useState<{ recipientId?: number } | null>(null);
-    const [currentUser, setCurrentUser] = useState<{ email: string } | 'error' | null>(null);
+    const [currentUser, setCurrentUser] = useState<CurrentUser>(null);
     const [paymentRecorded, setPaymentRecorded] = useState(false);
     const paymentStatusRef = useRef<HTMLParagraphElement>(null);
     const location = useLocation();
     const routeExpenseId = useMatch('/groups/:groupId/expenses/:expenseId')?.params.expenseId;
     const isRouteExpenseModal = routeExpenseId === 'new';
     const expenseId = isRouteExpenseModal ? undefined : routeExpenseId;
-    const [transactionRefreshKey, setTransactionRefreshKey] = useState(0);
+    const [transactionRefreshKeys, setTransactionRefreshKeys] = useState<Partial<Record<number, number>>>({});
     const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const headerAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const mobileAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
     const modalReturnFocusRef = useRef<HTMLElement | null>(null);
     const selectedGroup = groups?.find((group) => String(group.id) === groupId) ?? null;
     const selectedGroupId = selectedGroup?.id;
+    const transactionRefreshKey = selectedGroupId === undefined ? 0 : transactionRefreshKeys[selectedGroupId] ?? 0;
     const activeGroupName = loading || errorMessage ? undefined : selectedGroup?.name;
     const memberResult = groupMembers?.groupId === selectedGroupId ? groupMembers : null;
     const members = memberResult?.members ?? null;
     const membersError = memberResult?.error;
     const isExpenseModalOpen = !loading && !errorMessage && (isQuickExpenseModalOpen || (isRouteExpenseModal && selectedGroup !== null));
     const isPaymentModalOpen = !loading && !errorMessage && !isExpenseModalOpen && paymentModal !== null;
+    const isGroupsOverview = groupId === undefined && !isCreatingGroup;
     const isGroupViewOpen = !isCreatingGroup && expenseId === undefined;
     const balanceGroupId = !loading && !errorMessage && (isGroupViewOpen || isPaymentModalOpen) ? selectedGroupId ?? null : null;
     const balance = useGroupBalance(balanceGroupId, transactionRefreshKey);
     const needsCurrentUser = (selectedGroupId !== undefined && !isCreatingGroup)
+        || (isGroupsOverview && !loading && !errorMessage && Boolean(groups?.length))
         || ((isExpenseModalOpen || isPaymentModalOpen) && Boolean(groups?.length));
     const currentUserEmail = currentUser && currentUser !== 'error' ? currentUser.email : null;
 
@@ -74,6 +117,10 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
         modalReturnFocusRef.current = trigger;
         setPaymentRecorded(false);
         setPaymentModal({ recipientId });
+    };
+
+    const refreshTransactions = (id: number) => {
+        setTransactionRefreshKeys((keys) => ({ ...keys, [id]: (keys[id] ?? 0) + 1 }));
     };
 
     const fetchGroups = async (signal?: AbortSignal) => {
@@ -175,7 +222,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                 onSignOut={signOut}
                 bottomNav={
                     <MobileBottomNav
-                        isHomeActive={groupId === undefined && !isCreatingGroup}
+                        isHomeActive={isGroupsOverview}
                         onGoHome={handleGoHome}
                         onAddExpense={() => {
                             modalReturnFocusRef.current = mobileAddExpenseButtonRef.current;
@@ -197,7 +244,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     </div>
                 ) : (
                     <>
-                        {!isCreatingGroup && groupId === undefined && (
+                        {isGroupsOverview && (
                             <section className="groups-overview text-white">
                                 <h1 className="h2 mb-4">Groups</h1>
                                 {groups?.length === 0 ? (
@@ -207,23 +254,12 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                                 ) : (
                                     <ul aria-label="Groups" className="groups-grid list-unstyled mb-0">
                                         {groups?.map((group) => (
-                                            <li key={group.id}>
-                                                <article className="h-100">
-                                                    <Link
-                                                        className="group-card text-white text-decoration-none shadow-lg"
-                                                        to={`/groups/${group.id}`}
-                                                    >
-                                                        <div className="d-flex align-items-start justify-content-between gap-3">
-                                                            <h2 className="h4 group-card-title text-break mb-0">{group.name}</h2>
-                                                            <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
-                                                        </div>
-                                                        <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-4 pt-3">
-                                                            <span>View transactions</span>
-                                                            <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
-                                                        </div>
-                                                    </Link>
-                                                </article>
-                                            </li>
+                                            <GroupCard
+                                                key={group.id}
+                                                group={group}
+                                                currentUser={currentUser}
+                                                refreshKey={transactionRefreshKeys[group.id] ?? 0}
+                                            />
                                         ))}
                                     </ul>
                                 )}
@@ -292,9 +328,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     currentUserEmail={currentUserEmail}
                     onClose={closeExpenseModal}
                     onExpenseCreated={(createdGroupId) => {
-                        if (selectedGroup && createdGroupId === selectedGroup.id) {
-                            setTransactionRefreshKey((key) => key + 1);
-                        }
+                        refreshTransactions(createdGroupId);
                         closeExpenseModal();
                     }}
                     onCreateGroup={() => {
@@ -313,7 +347,7 @@ function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
                     currentUser={currentUser}
                     onClose={() => setPaymentModal(null)}
                     onPaymentRecorded={(createdGroupId) => {
-                        if (createdGroupId === selectedGroupId) setTransactionRefreshKey((key) => key + 1);
+                        refreshTransactions(createdGroupId);
                         setPaymentRecorded(true);
                         setPaymentModal(null);
                     }}
