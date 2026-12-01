@@ -28,7 +28,7 @@ interface ExpenseFormProps {
   currentUserEmail: string | null;
   expense: Expense | null;
   onExpenseCreated: (expense?: Expense) => void;
-  onExpenseDeleted: (expenseId: number) => void;
+  onExpenseDeleted?: (expenseId: number) => void;
 }
 
 function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUserEmail, expense, onExpenseCreated, onExpenseDeleted }: ExpenseFormProps) {
@@ -185,7 +185,7 @@ function ExpenseForm({ groupId, baseCurrency, members, membersError, currentUser
       setErrorMessage("");
       await api.get("/api/auth/csrf");
       await api.delete(`/api/expenses/${expense.id}`);
-      onExpenseDeleted(expense.id);
+      onExpenseDeleted?.(expense.id);
     } catch (error:unknown) {
       setErrorMessage(requestError(error, "Expense could not be deleted."));
       setConfirmDelete(false);
