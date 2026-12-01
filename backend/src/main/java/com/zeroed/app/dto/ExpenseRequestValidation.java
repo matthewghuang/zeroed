@@ -13,26 +13,37 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.zeroed.app.exceptions.ExpenseRequestException;
+import com.zeroed.app.models.ExpenseCategory;
 
 import tools.jackson.databind.JsonNode;
 
 final class ExpenseRequestValidation {
     private static final Set<String> FIELDS = Set.of(
-            "description", "amount", "currency", "date", "paidByUserId", "participantIds");
+            "description", "category", "amount", "currency", "date", "paidByUserId",
+            "participantIds", "splitType", "splits");
+    // Exactly three uppercase ASCII letters; supported ISO 4217 codes are checked separately.
     private static final Pattern CURRENCY_CODE = Pattern.compile("[A-Z]{3}");
+    // YYYY-MM-DD shape; LocalDate.parse checks calendar validity.
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+    // Indexed by currency exponent (0–4): 1–9 integer digits, with an optional
+    // decimal point followed by 1–exponent fractional digits (none for exponent 0).
+    // Signs, whitespace, and scientific notation are not accepted.
     private static final Pattern[] AMOUNTS = {
-        Pattern.compile("[0-9]{1,9}"), Pattern.compile("[0-9]{1,9}\\.[0-9]"),
-        Pattern.compile("[0-9]{1,9}\\.[0-9]{2}"), Pattern.compile("[0-9]{1,9}\\.[0-9]{3}"),
-        Pattern.compile("[0-9]{1,9}\\.[0-9]{4}")
+        Pattern.compile("[0-9]{1,9}"), Pattern.compile("[0-9]{1,9}(?:\\.[0-9])?"),
+        Pattern.compile("[0-9]{1,9}(?:\\.[0-9]{1,2})?"), Pattern.compile("[0-9]{1,9}(?:\\.[0-9]{1,3})?"),
+        Pattern.compile("[0-9]{1,9}(?:\\.[0-9]{1,4})?")
     };
 
     private ExpenseRequestValidation() {}
 
     static Map<String, String> supportedFields(JsonNode body) {
+        return supportedFields(body, FIELDS);
+    }
+
+    static Map<String, String> supportedFields(JsonNode body, Set<String> fields) {
         Map<String, String> errors = new LinkedHashMap<>();
         for (String field : body.propertyNames()) {
-            if (!FIELDS.contains(field)) errors.put(field, "is not a supported field");
+            if (!fields.contains(field)) errors.put(field, "is not a supported field");
         }
         if (!errors.isEmpty()) throw new ExpenseRequestException("unsupported_field", errors);
         return errors;
@@ -45,6 +56,14 @@ final class ExpenseRequestValidation {
             errors.put("description", "must contain 1–200 characters after trimming");
         }
         return description;
+    }
+
+    static String category(JsonNode node, Map<String, String> errors) {
+        String category = text(node);
+        if (!ExpenseCategory.isSupported(category)) {
+            errors.put("category", "must be a supported expense category");
+        }
+        return category;
     }
 
     static Currency currency(JsonNode node, Map<String, String> errors) {
@@ -74,7 +93,7 @@ final class ExpenseRequestValidation {
         if (amount == null || currency == null) return 0;
         int exponent = currency.getDefaultFractionDigits();
         if (!AMOUNTS[exponent].matcher(amount).matches()) {
-            errors.put("amount", "must have 1–9 integer digits and exactly " + exponent + " fractional digits");
+            errors.put("amount", "must have 1–9 integer digits and at most " + exponent + " fractional digits");
             return 0;
         }
         long amountMinor = new BigDecimal(amount).movePointRight(exponent).longValueExact();
@@ -128,7 +147,7 @@ final class ExpenseRequestValidation {
         return node != null && node.isString() ? node.asString() : null;
     }
 
-    private static Long userId(JsonNode node) {
+    static Long userId(JsonNode node) {
         return node != null && node.isIntegralNumber() && node.canConvertToLong() ? node.longValue() : null;
     }
 }

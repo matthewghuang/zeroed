@@ -1,196 +1,373 @@
-import { useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import axios from 'axios';
+import { Link, useLocation, useMatch, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import GroupForm from "../components/GroupForm";
-import ExpenseForm from "../components/ExpenseForm";
-import ExpenseList from '../components/ExpenseList';
 import ExpenseView from '../components/ExpenseView';
-import MainHeader from '../components/MainHeader';
+import AppShell from '../components/AppShell';
+import MobileBottomNav from '../components/MobileBottomNav';
+import AddExpenseModal from '../components/AddExpenseModal';
+import AddPaymentModal from '../components/AddPaymentModal';
+import useGroupBalance, { type GroupBalanceResult } from '../components/useGroupBalance';
 import bgImage from '../assets/zeroedBG.png';
 import GroupView from '../components/GroupView';
-import api from "../api";
+import ErrorNotif from '../components/ErrorNotif';
+import api, { type MemberProfile } from "../api";
 
 // properties for each group in group list view
-interface Group {
+export interface Group {
     id: number;
     name: string;
+    baseCurrency: string;
 }
 
-interface Expense {
-    id: number;
-    description: string;
-    amount: number;
-    currency: string;
-    date: string;
-    paidByUserId: number;
+interface GroupPageProps {
+    groups: Group[] | null;
+    onGroupsLoaded: (groups: Group[]) => void;
 }
 
-interface Member {
-    id: number;
-    email: string;
+type CurrentUser = MemberProfile | 'error' | null;
+
+function groupBalanceSummary(balance: GroupBalanceResult, currentUser: CurrentUser) {
+    if (balance === 'error' || currentUser === 'error') return 'Balance unavailable';
+    if (balance === null || currentUser === null) return null;
+
+    const currency = balance.currencies[0];
+    if (!currency) return 'Balance unavailable';
+    const net = currency.members.find((member) => member.userId === currentUser.id)?.net;
+    if (net === undefined) return 'No personal balance';
+    if (Number(net) === 0) return 'Settled up!';
+    if (net.startsWith('-')) return `You owe ${net.slice(1)} ${currency.currency}`;
+    return `You're owed ${net} ${currency.currency}`;
 }
 
-function GroupPage() {
-    const [currentView, setCurrentView] = useState<'groupView' | 'createGroup' | 'createExpense' | 'expenseList' | 'expenseView'>('groupView');
-    const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
-    const [members, setMembers] = useState<Member[]>([]);
-    const [groups, setGroups] = useState<Group[]>([]);
-    const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
+function GroupCard({ group, currentUser, refreshKey }: {
+    group: Group;
+    currentUser: CurrentUser;
+    refreshKey: number;
+}) {
+    const balance = useGroupBalance(group.id, refreshKey, 'keep-previous');
+    const summary = groupBalanceSummary(balance, currentUser);
+    return (
+        <li>
+            <article className="h-100">
+                <Link className="group-card text-white text-decoration-none shadow-lg" to={`/groups/${group.id}`}>
+                    <div className="d-flex align-items-start justify-content-between gap-3">
+                        <h2 className="h4 group-card-title text-break mb-0">{group.name}</h2>
+                        <span className="group-card-currency badge flex-shrink-0">{group.baseCurrency}</span>
+                    </div>
+                    <p className="fw-semibold text-break mt-3 mb-0">
+                        {summary ?? (
+                            <span className="group-card-balance-placeholder" role="progressbar" aria-label="Loading balance" />
+                        )}
+                    </p>
+                    <div className="group-card-footer d-flex align-items-center justify-content-between text-white-50 small mt-3 pt-3">
+                        <span>View transactions</span>
+                        <span className="group-card-arrow" aria-hidden="true">&rarr;</span>
+                    </div>
+                </Link>
+            </article>
+        </li>
+    );
+}
+
+function GroupPage({ groups, onGroupsLoaded }: GroupPageProps) {
+    const { groupId } = useParams();
+    const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+    const [groupMembers, setGroupMembers] = useState<{ groupId: number; members: MemberProfile[] | null; error?: string } | null>(null);
+    const [memberRefreshKey, setMemberRefreshKey] = useState(0);
+    const [loading, setLoading] = useState(groupId !== undefined || groups === null);
+    const [errorMessage, setErrorMessage] = useState('');
+    const [isQuickExpenseModalOpen, setIsQuickExpenseModalOpen] = useState(false);
+    const [paymentModal, setPaymentModal] = useState<{ recipientId?: number } | null>(null);
+    const [currentUser, setCurrentUser] = useState<CurrentUser>(null);
+    const [paymentRecorded, setPaymentRecorded] = useState(false);
+    const paymentStatusRef = useRef<HTMLParagraphElement>(null);
+    const location = useLocation();
+    const routeExpenseId = useMatch('/groups/:groupId/expenses/:expenseId')?.params.expenseId;
+    const isRouteExpenseModal = routeExpenseId === 'new';
+    const expenseId = isRouteExpenseModal ? undefined : routeExpenseId;
+    const [transactionRefreshKeys, setTransactionRefreshKeys] = useState<Partial<Record<number, number>>>({});
+    const addExpenseButtonRef = useRef<HTMLButtonElement>(null);
+    const headerAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
+    const mobileAddExpenseButtonRef = useRef<HTMLButtonElement>(null);
+    const modalReturnFocusRef = useRef<HTMLElement | null>(null);
+    const selectedGroup = groups?.find((group) => String(group.id) === groupId) ?? null;
+    const selectedGroupId = selectedGroup?.id;
+    const transactionRefreshKey = selectedGroupId === undefined ? 0 : transactionRefreshKeys[selectedGroupId] ?? 0;
+    const activeGroupName = loading || errorMessage ? undefined : selectedGroup?.name;
+    const memberResult = groupMembers?.groupId === selectedGroupId ? groupMembers : null;
+    const members = memberResult?.members ?? null;
+    const membersError = memberResult?.error;
+    const isExpenseModalOpen = !loading && !errorMessage && (isQuickExpenseModalOpen || (isRouteExpenseModal && selectedGroup !== null));
+    const isPaymentModalOpen = !loading && !errorMessage && !isExpenseModalOpen && paymentModal !== null;
+    const isGroupsOverview = groupId === undefined && !isCreatingGroup;
+    const isGroupViewOpen = !isCreatingGroup && expenseId === undefined;
+    const balanceGroupId = !loading && !errorMessage && (isGroupViewOpen || isPaymentModalOpen) ? selectedGroupId ?? null : null;
+    const balance = useGroupBalance(balanceGroupId, transactionRefreshKey);
+    const needsCurrentUser = (selectedGroupId !== undefined && !isCreatingGroup)
+        || (isGroupsOverview && !loading && !errorMessage && Boolean(groups?.length))
+        || ((isExpenseModalOpen || isPaymentModalOpen) && Boolean(groups?.length));
+    const currentUserId = currentUser && currentUser !== 'error' ? currentUser.id : null;
 
     const navigate = useNavigate();
 
-    const fetchGroups = async () => {
+    const closeExpenseModal = () => {
+        setIsQuickExpenseModalOpen(false);
+        if (isRouteExpenseModal && groupId !== undefined) {
+            navigate(`/groups/${groupId}`, { replace: true });
+        }
+    };
+
+    const openPaymentModal = (trigger: HTMLButtonElement, recipientId?: number) => {
+        modalReturnFocusRef.current = trigger;
+        setPaymentRecorded(false);
+        setPaymentModal({ recipientId });
+    };
+
+    const refreshTransactions = (id: number) => {
+        setTransactionRefreshKeys((keys) => ({ ...keys, [id]: (keys[id] ?? 0) + 1 }));
+    };
+
+    const fetchGroups = async (signal?: AbortSignal) => {
+        setLoading(groupId !== undefined || groups === null);
+        setErrorMessage('');
         try {
-            const response = await api.get('/api/groups');
-            const userGroups: Group[] = response.data;
-            setGroups(userGroups);
-            
-            // user is in atleast 1 group
-            if (userGroups.length > 0) {
-                setSelectedGroup(userGroups[0]); // first group visible
-                setCurrentView('groupView');     // make the groups view active
+            const response = await api.get<Group[]>('/api/groups', { signal });
+            onGroupsLoaded(response.data);
+            if (groupId !== undefined && !response.data.some((group) => String(group.id) === groupId)) {
+                setErrorMessage('Group not found or you do not have access to it.');
+            }
+        } catch (error) {
+            if (axios.isCancel(error)) return;
+            if (axios.isAxiosError(error) && error.response?.status === 401) {
+                navigate('/login', {
+                    replace: true,
+                    state: { from: location.pathname },
+                });
+            } else if (axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
+                setErrorMessage('Group not found or you do not have access to it.');
             } else {
-                setCurrentView('createGroup')    // make the group create view active
+                setErrorMessage('Unable to load groups. Please try again later.');
             }
-        } catch (error) {
-            console.error("Failed to fetch groups", error);
-            if (error.response && error.response.status === 401) {
-                navigate('/login');
-            }
+        } finally {
+            if (!signal?.aborted) setLoading(false);
         }
-    }
+    };
+
+    // Navigation within the same group does not require reloading the group data.
     useEffect(() => {
-        fetchGroups();
-    }, []);
+        const controller = new AbortController();
+        void fetchGroups(controller.signal);
+        return () => controller.abort();
+    }, [groupId]);
 
-    const fetchMembers = async (groupId: number) => {
-        try {
-            const response = await api.get(`/api/groups/${groupId}/members`)
-            setMembers(response.data);
-        } catch (error) {
-            setMembers([]);
-            console.error("Failed to fetch members", error)
-        }
-    }
+    useEffect(() => {
+        if (activeGroupName === undefined) return;
+        const previousTitle = document.title;
+        document.title = `${activeGroupName} | Zeroed`;
+        return () => { document.title = previousTitle; };
+    }, [activeGroupName]);
 
-    useEffect(() =>{
-        if (selectedGroup) {
-            fetchMembers(selectedGroup.id);
-        } else {
-            setMembers([]);
-        }
-    }, [selectedGroup]);
+    useEffect(() => {
+        if (selectedGroupId === undefined) return;
+        const controller = new AbortController();
+        api.get<MemberProfile[]>(`/api/groups/${selectedGroupId}/members`, { signal: controller.signal })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setGroupMembers({ groupId: selectedGroupId, members: data });
+            }, () => {
+                if (!controller.signal.aborted) {
+                    setGroupMembers({
+                        groupId: selectedGroupId,
+                        members: null,
+                        error: 'Unable to load group members. Please try again later.',
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [selectedGroupId, memberRefreshKey]);
+
+    useEffect(() => {
+        if (!needsCurrentUser || currentUser !== null) return;
+        const controller = new AbortController();
+        api.get<MemberProfile>('/api/auth/me', { signal: controller.signal })
+            .then(({ data }) => {
+                if (!controller.signal.aborted) setCurrentUser(data);
+            }, () => {
+                if (!controller.signal.aborted) setCurrentUser('error');
+            });
+        return () => controller.abort();
+    }, [needsCurrentUser, currentUser]);
+
+    const handleGoHome = () => {
+        setIsCreatingGroup(false);
+    };
 
     const signOut = async () => {
         try {
             await api.get('/api/auth/csrf');
             await api.post('/api/auth/logout');
-            navigate("/login")
-        } catch (error: any) {
+            navigate("/login");
+        } catch (error: unknown) {
             console.error('Failed to logout', error);
         }
-    }
+    };
 
     return (
-        <div className="d-flex flex-column vh-100 overflow-hidden" style={{
-                backgroundImage: `url(${bgImage})`,
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat'
-            }}>
-            <MainHeader />
-
-            {/* Sidebar */}
-            <div className='d-flex flex-grow-1 overflow-hidden'>
-                <div className="d-flex flex-column align-items-stretch flex-shrink-0 border-end border-black h-100" style={{ width: "200px", backgroundColor: '#211824' }}>
-                    {/* Header */}
-                    <a className="d-flex align-items-center flex-shrink-0 p-3 link-body-emphasis text-decoration-none border-bottom border-black" style={{ backgroundColor: '#342835' }}>
-                        <span className="fs-5 fw-semibold text-white">Groups</span>
-                    </a>
-                    {/* Scrollable Group List */}
-                    <div className="list-group list-group-flush border-bottom border-black scrollarea flex-grow-1" style={{ overflowY: 'auto' }}>
-                        {/* Items */}
-                        <div className="text-center p-4 text-muted" style={{ fontSize: '0.85rem' }}>
-                            {groups.length === 0 ? (
-                                <div>No groups yet</div>
-                            ) : (
-                                groups.map((group) => (
+        <>
+            <AppShell
+                backgroundImage={bgImage}
+                inertBackground={isExpenseModalOpen || isPaymentModalOpen}
+                onSelectGroupsOverview={handleGoHome}
+                onAddExpense={() => {
+                    modalReturnFocusRef.current = headerAddExpenseButtonRef.current;
+                    setIsQuickExpenseModalOpen(true);
+                }}
+                addExpenseButtonRef={headerAddExpenseButtonRef}
+                onAddPayment={openPaymentModal}
+                onSignOut={signOut}
+                bottomNav={
+                    <MobileBottomNav
+                        isHomeActive={isGroupsOverview}
+                        onGoHome={handleGoHome}
+                        onAddExpense={() => {
+                            modalReturnFocusRef.current = mobileAddExpenseButtonRef.current;
+                            setIsQuickExpenseModalOpen(true);
+                        }}
+                        addExpenseButtonRef={mobileAddExpenseButtonRef}
+                        onAddPayment={openPaymentModal}
+                    />
+                }
+            >
+                {paymentRecorded && (
+                    <p ref={paymentStatusRef} tabIndex={-1} className="alert alert-success py-2 mb-3" role="status">Payment recorded.</p>
+                )}
+                {loading ? (
+                    <p className="text-white my-auto" role="status">Loading groups…</p>
+                ) : errorMessage ? (
+                    <div className="zeroed-form-card my-auto">
+                        <ErrorNotif message={errorMessage} />
+                    </div>
+                ) : (
+                    <>
+                        {isGroupsOverview && (
+                            <section className="groups-overview text-white">
+                                <h1 className="h2 mb-4">Groups</h1>
+                                {groups?.length === 0 ? (
+                                    <div className="zeroed-card card border border-secondary text-white shadow-lg p-4 text-center">
+                                        <p className="mb-0">No groups yet. Create a group to get started.</p>
+                                    </div>
+                                ) : (
+                                    <ul aria-label="Groups" className="groups-grid list-unstyled mb-0">
+                                        {groups?.map((group) => (
+                                            <GroupCard
+                                                key={group.id}
+                                                group={group}
+                                                currentUser={currentUser}
+                                                refreshKey={transactionRefreshKeys[group.id] ?? 0}
+                                            />
+                                        ))}
+                                    </ul>
+                                )}
+                                <div className="d-flex justify-content-start mt-4">
                                     <button
-                                        key={group.id}
-                                        onClick={() => {
-                                            setSelectedGroup(group);
-                                            setCurrentView('groupView');
-                                            
-                                        }}
-                                        className={`list-group-item card border border-secondary text-white mb-3 shadow-lg p-4 ${selectedGroup?.id === group.id ? 'active' : ''}`} style={{ backgroundColor: selectedGroup?.id === group.id ? '#4a3a4d' : '#342835', width: "100%"}}>
-                                        {group.name}
-                                        </button>
-                                ))
-                            )}
-                        </div>
-                        {/* Create Button (dissappears when making group) */}
-                        {currentView === 'groupView' && (
-                            <div className="text-center">
-                                <button type="button" onClick={() => setCurrentView('createGroup')} className="btn-link">
-                                    Create Group
-                                </button>
-                            </div>
+                                        type="button"
+                                        onClick={() => setIsCreatingGroup(true)}
+                                        className="btn btn-outline-light touch-target-btn"
+                                    >
+                                        Create Group
+                                    </button>
+                                </div>
+                            </section>
                         )}
-                    </div>
-                    {/* Bottom Bumper */}
-                    <div className="p-3 border-top border-black" style={{ backgroundColor: '#342835', height: '50px' }}>
-                        <button type="button" onClick={signOut} className="btn-link">
-                            Logout
-                        </button>
-                    </div>
-                </div>
-                {/* Main Content Switch*/}
-                <main className="d-flex flex-grow-1 justify-content-center align-items-center p-4">
-                    {currentView === 'groupView' && selectedGroup && (
-                        <GroupView
-                            selectedGroup={selectedGroup}
-                            members={members}
-                            onOpenExpenseForm={() => setCurrentView('createExpense')}
-                            onOpenExpenseList={() => setCurrentView('expenseList')}
-                            onMemberAdded={() => fetchMembers(selectedGroup.id)}
-                        />
-                    )}
-                    {currentView === 'createGroup' && (
-                        <GroupForm
-                            onSwitchToView={() => setCurrentView('groupView')}
-                            onGroupCreated={fetchGroups}
-                        />
-                    )}
-                    {currentView === 'createExpense' && selectedGroup && (
-                        <ExpenseForm
-                            groupId={selectedGroup.id}
-                            members={members}
-                            onSwitchToView={() => setCurrentView('groupView')}
-                        />
-                    )}
-                    {currentView === 'expenseList' && selectedGroup && (
-                        <ExpenseList
-                            groupId={selectedGroup.id}
-                            groupName={selectedGroup.name}
-                            members={members}
-                            onSelectExpense={(expense) => {
-                                setSelectedExpense(expense);
-                                setCurrentView('expenseView');
-                            }}
-                        />
-                    )}
-                    {currentView === 'expenseView' && selectedGroup && (
-                        <ExpenseView
-                            selectedGroup={selectedGroup}
-                            selectedExpense={selectedExpense}
-                            members={members}
-                            onOpenExpenseEdit={() => setCurrentView('createExpense')}
-                            onBackToList={() => setCurrentView('expenseList')}
-                        />
-                    )}
-                </main>
-            </div>
-        </div>
-    )
+                        {isGroupViewOpen && selectedGroup && (
+                            <GroupView
+                                selectedGroup={selectedGroup}
+                                members={members}
+                                membersError={membersError}
+                                balance={balance}
+                                currentUserId={currentUserId}
+                                onPay={(recipientId, trigger) => openPaymentModal(trigger, recipientId)}
+                                onOpenExpenseForm={() => {
+                                    modalReturnFocusRef.current = addExpenseButtonRef.current;
+                                    navigate(`/groups/${selectedGroup.id}/expenses/new`, { state: { expenseCreationModal: true } });
+                                }}
+                                onAddExpenseButtonMount={(button) => { addExpenseButtonRef.current = button; }}
+                                onMemberAdded={() => setMemberRefreshKey((key) => key + 1)}
+                                transactionRefreshKey={transactionRefreshKey}
+                            />
+                        )}
+                        {isCreatingGroup && (
+                            <GroupForm
+                                onSwitchToView={handleGoHome}
+                                onGroupCreated={() => {
+                                    setIsCreatingGroup(false);
+                                    void fetchGroups();
+                                }}
+                            />
+                        )}
+                        {!isCreatingGroup && expenseId !== undefined && selectedGroup && (
+                            <ExpenseView
+                                key={`${selectedGroup.id}:${expenseId}`}
+                                selectedGroup={selectedGroup}
+                                expenseId={expenseId}
+                                members={members}
+                                membersError={membersError}
+                                currentUserId={currentUserId}
+                                onBackToList={() => {
+                                    if (location.state?.fromGroup === true) {
+                                        navigate(-1);
+                                    } else {
+                                        navigate(`/groups/${selectedGroup.id}`, { replace: true });
+                                    }
+                                }}
+                            />
+                        )}
+                    </>
+                )}
+            </AppShell>
+            {isExpenseModalOpen && (
+                <AddExpenseModal
+                    groups={groups ?? []}
+                    initialGroupId={selectedGroup?.id ?? null}
+                    initialMembers={members ?? undefined}
+                    currentUserId={currentUserId}
+                    onClose={closeExpenseModal}
+                    onExpenseCreated={(createdGroupId) => {
+                        refreshTransactions(createdGroupId);
+                        closeExpenseModal();
+                    }}
+                    onCreateGroup={() => {
+                        closeExpenseModal();
+                        setIsCreatingGroup(true);
+                    }}
+                    onReturnFocus={() => (modalReturnFocusRef.current ?? addExpenseButtonRef.current)?.focus()}
+                />
+            )}
+            {isPaymentModalOpen && (
+                <AddPaymentModal
+                    groups={groups ?? []}
+                    initialGroupId={selectedGroupId ?? null}
+                    initialRecipientId={paymentModal.recipientId}
+                    openGroup={selectedGroupId === undefined ? null : { id: selectedGroupId, members, membersError, balance }}
+                    currentUser={currentUser}
+                    onClose={() => setPaymentModal(null)}
+                    onPaymentRecorded={(createdGroupId) => {
+                        refreshTransactions(createdGroupId);
+                        setPaymentRecorded(true);
+                        setPaymentModal(null);
+                    }}
+                    onCreateGroup={() => {
+                        setPaymentModal(null);
+                        setIsCreatingGroup(true);
+                    }}
+                    onReturnFocus={() => {
+                        const trigger = modalReturnFocusRef.current;
+                        (trigger?.isConnected ? trigger : paymentStatusRef.current)?.focus();
+                    }}
+                />
+            )}
+        </>
+    );
 }
 
-export default GroupPage
+export default GroupPage;

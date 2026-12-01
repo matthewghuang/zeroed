@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
@@ -17,8 +18,11 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.zeroed.app.dto.GroupMemberResponse;
 import com.zeroed.app.dto.LoginRequest;
 import com.zeroed.app.dto.RegisterRequest;
+import com.zeroed.app.models.User;
+import com.zeroed.app.repositories.UserRepository;
 import com.zeroed.app.services.AuthService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,19 +38,26 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class AuthController {
 	private final AuthService authService;
 	private final AuthenticationManager authenticationManager;
+	private final UserRepository userRepository;
 	private final SecurityContextRepository securityContextRepository;
 	private final SecurityContextLogoutHandler logoutHandler;
 
-	public AuthController(AuthService authService, AuthenticationManager authenticationManager) {
+	public AuthController(AuthService authService, AuthenticationManager authenticationManager,
+			UserRepository userRepository) {
 		this.authService = authService;
 		this.authenticationManager = authenticationManager;
+		this.userRepository = userRepository;
 		this.securityContextRepository = new HttpSessionSecurityContextRepository();
 		this.logoutHandler = new SecurityContextLogoutHandler();
 	}
 
 	@PostMapping("/register")
 	public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request) {
-		authService.register(request.email(), request.password());
+		authService.register(
+			request.email(),
+			request.password(),
+			request.username()
+		);
 
 		return ResponseEntity.status(HttpStatus.CREATED).build();
 	}
@@ -94,7 +105,15 @@ public class AuthController {
 	}
 
 	@GetMapping("/me")
-	public ResponseEntity<String> me(Authentication authentication) {
-		return ResponseEntity.ok(authentication.getName());
+	public ResponseEntity<GroupMemberResponse> me(Authentication authentication) {
+		if (authentication == null || !authentication.isAuthenticated()
+				|| authentication instanceof AnonymousAuthenticationToken) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+		User user = userRepository.findByEmail(authentication.getName()).orElse(null);
+		if (user == null) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+		return ResponseEntity.ok(GroupMemberResponse.from(user));
 	}
 }

@@ -7,11 +7,11 @@ The goal is to simplify shared expense management by automating calculations, tr
 ## Features
 
 - **Accounts & Authentication:** User registration, login, and Google OAuth.
-- **Group Management:** Create groups, invite members, and manage shared expenses.
-- **Expense Splitting:** Split bills equally, by percentage, ratio, or exact amount.
-- **Balance & Settlement:** Track debts, calculate balances, and record settlements.
-- **Multi-Currency Support:** Convert expenses using real-time exchange rates.
-- **Automatic Categorization:** Classify expenses using natural language processing.
+- **Group Management:** Create groups and add members by username. Open a group to see its latest transactions first, with members alongside on desktop. Add expenses in a shareable modal.
+- **Expense Splitting:** Split bills equally, by percentage, or by exact amount.
+- **Settlement Payments:** Record full or partial payments made to other group members. Use Pay on a suggested settlement you owe to prefill the recipient and amount. Recorded payments update balances and appear in the group's transaction history.
+- **Multi-Currency Support:** Lock Frankfurter daily reference rates per expense; track balances and settlement suggestions in the group's base currency.
+- **Automatic Categorization:** Get a category suggestion as you type an expense description. Choose a different category at any time before saving.
 - **Notifications:** Reminders for outstanding balances and expense updates.
 
 *Some features are planned and may not yet be implemented.*
@@ -76,6 +76,16 @@ docker compose up
 ```
 
 The frontend dev server is hosted at `http://localhost:5173` and all API requests are proxied to the Spring Boot backend. The Docker containers mount the local filesystem rather than copying so any changes made locally will automatically update.
+
+### Optional Groq API key
+
+Expense category suggestions use Groq when an API key is configured. Create a key in the [Groq Console](https://console.groq.com/keys), then add it to a `.env` file in the repository root:
+
+```dotenv
+GROQ_API_KEY=gsk_your_api_key_here
+```
+
+Docker Compose reads this file and passes the key to the backend. The root `.env` file is gitignored; never commit your API key. Restart the app with `docker compose up --build` after adding or changing the key. Without a key, category suggestions return `Other`.
 
 ## Production Build
 

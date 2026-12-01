@@ -14,9 +14,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterAll;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,11 +49,21 @@ import tools.jackson.databind.node.ObjectNode;
     "spring.datasource.url=jdbc:h2:mem:balance-tests;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa", "spring.datasource.password=",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
+    "spring.sql.init.mode=never",
     "spring.session.jdbc.initialize-schema=always"
 })
 class BalanceControllerTest {
+    private static final FrankfurterStub RATES = new FrankfurterStub();
+
+    @DynamicPropertySource
+    static void rateProperties(DynamicPropertyRegistry registry) {
+        registry.add("zeroed.exchange-rates.base-url", RATES::baseUrl);
+    }
+
+    @AfterAll
+    static void stopRates() { RATES.close(); }
+
     private static final String PASSWORD = "balance-test-password";
     private static final String HASH = new BCryptPasswordEncoder().encode(PASSWORD);
 
@@ -74,27 +88,30 @@ class BalanceControllerTest {
         people = new User[6];
         for (int i = 0; i < people.length; i++) {
             char name = (char) ('a' + i);
-            people[i] = users.saveAndFlush(new User(name + "@example.com", HASH));
+            people[i] = new User(name + "@example.com", HASH);
+            people[i].setUsername("member" + i);
+            people[i] = users.saveAndFlush(people[i]);
         }
-        group = groups.saveAndFlush(new Group("Trip", people[0]));
+        group = groups.saveAndFlush(new Group("Trip", people[0], Currency.getInstance("CAD")));
         for (int i = 0; i < 5; i++) memberships.saveAndFlush(new GroupMembership(people[i], group));
         client = signedIn(people[0]);
     }
 
     @Test
-    void emptyGroupReturnsCurrentPublicRosterWithoutCurrencies() throws Exception {
+    void emptyGroupReturnsCurrentPublicRosterAndZeroBaseCurrencyLedger() throws Exception {
         JsonNode actual = balances(signedIn(people[4]), group);
         assertEquals(group.getId().longValue(), actual.get("groupId").longValue());
         assertEquals(rosterProfiles(0, 1, 2, 3, 4), profiles(actual.get("members")));
-        assertEquals(List.of(), currencyCodes(actual));
+        assertEquals(List.of("CAD"), currencyCodes(actual));
+        assertCurrency(actual, "CAD", new long[5], new long[5], 2, new long[][]{});
         assertTimestamp(actual);
     }
 
     @Test
-    void keepsHistoricalParticipantsAndSeparatesCurrenciesAndGroups() throws Exception {
+    void convertsCurrenciesAndKeepsHistoricalParticipantsIsolatedByGroup() throws Exception {
         createExpense(group, "CAD", "10.01", people[2], people[1], people[0]);
         createExpense(group, "JPY", "3", people[0], people[2]);
-        Group other = groups.saveAndFlush(new Group("Other", people[0]));
+        Group other = groups.saveAndFlush(new Group("Other", people[0], Currency.getInstance("CAD")));
         memberships.saveAndFlush(new GroupMembership(people[0], other));
         memberships.saveAndFlush(new GroupMembership(people[5], other));
         createExpense(other, "EUR", "99.00", people[5], people[0]);
@@ -103,11 +120,9 @@ class BalanceControllerTest {
 
         JsonNode actual = balances(signedIn(people[4]), group);
         assertEquals(rosterProfiles(0, 1, 2, 3, 4), profiles(actual.get("members")));
-        assertCurrency(actual, "CAD", new long[]{0, 0, 1001, 0, 0}, new long[]{501, 500, 0, 0, 0}, 2,
-                new long[][]{{0, 2, 501}, {1, 2, 500}});
-        assertCurrency(actual, "JPY", new long[]{3, 0, 0, 0, 0}, new long[]{0, 0, 3, 0, 0}, 0,
-                new long[][]{{2, 0, 3}});
-        assertEquals(List.of("CAD", "JPY"), currencyCodes(actual));
+        assertCurrency(actual, "CAD", new long[]{3, 0, 1001, 0, 0}, new long[]{501, 500, 3, 0, 0}, 2,
+                new long[][]{{1, 2, 500}, {0, 2, 498}});
+        assertEquals(List.of("CAD"), currencyCodes(actual));
         assertFalse(actual.toString().contains("f@example.com"));
         assertTimestamp(actual);
     }
@@ -135,6 +150,8 @@ class BalanceControllerTest {
     @ParameterizedTest
     @CsvSource({"CAD,0.01,2", "JPY,1,0", "KWD,0.001,3", "CLF,0.0001,4"})
     void formatsPrecisionAndIncludesZeroShareParticipants(String currency, String amount, int exponent) throws Exception {
+        group = groups.saveAndFlush(new Group("Precision", people[0], Currency.getInstance(currency)));
+        for (int i = 0; i < 5; i++) memberships.saveAndFlush(new GroupMembership(people[i], group));
         createExpense(group, currency, amount, people[2], people[1], people[0]);
         long minor = 1;
         JsonNode actual = balances(client, group);
@@ -170,31 +187,139 @@ class BalanceControllerTest {
         var updated = mutate(client, "PATCH", "/api/expenses/" + expenseId, json.writeValueAsString(patch));
         assertEquals(200, updated.statusCode(), updated.body());
         JsonNode afterEdit = balances(client, group);
-        assertCurrency(afterEdit, "EUR", new long[]{0, 0, 1201, 0, 0}, new long[]{601, 0, 600, 0, 0}, 2,
-                new long[][]{{0, 2, 601}});
+        assertCurrency(afterEdit, "CAD", new long[]{0, 0, 1922, 0, 0}, new long[]{961, 0, 961, 0, 0}, 2,
+                new long[][]{{0, 2, 961}});
         var rejected = mutate(client, "PATCH", "/api/expenses/" + expenseId, "{\"amount\":\"0.00\"}");
         assertEquals(400, rejected.statusCode(), rejected.body());
         assertEquals(withoutTimestamp(afterEdit), withoutTimestamp(balances(client, group)));
         var deleted = mutate(client, "DELETE", "/api/expenses/" + expenseId, null);
         assertEquals(204, deleted.statusCode(), deleted.body());
         JsonNode empty = balances(client, group);
-        assertEquals(List.of(), currencyCodes(empty));
+        assertEquals(List.of("CAD"), currencyCodes(empty));
         assertEquals(rosterProfiles(0, 1, 2, 3, 4), profiles(empty.get("members")));
     }
 
     @Test
-    void enforcesMembershipWithoutAdminBypassAndDoesNotRequireCsrfForGet() throws Exception {
+    void recordsPartialAndFullPaymentsWithoutCountingThemAsExpenses() throws Exception {
+        JsonNode expense = createExpense(group, "CAD", "10.00", people[1], people[0]);
+        assertEquals("10.00", balances(client, group).at("/currencies/0/transfers/0/amount").asString());
+
+        var partial = mutate(client, "POST", paymentPath(),
+                paymentRequest(people[1], "2.00", "CAD").put("note", "  first payment  ").toString());
+        assertEquals(201, partial.statusCode(), partial.body());
+        JsonNode first = json.readTree(partial.body());
+        assertEquals(people[0].getId().longValue(), first.at("/sender/id").longValue());
+        assertEquals("member0", first.at("/sender/username").asString());
+        assertEquals(people[1].getId().longValue(), first.at("/recipient/id").longValue());
+        assertEquals("member1", first.at("/recipient/username").asString());
+        assertEquals("first payment", first.get("note").asString());
+
+        JsonNode remaining = balances(client, group).at("/currencies/0");
+        assertEquals("-8.00", remaining.at("/members/0/net").asString());
+        assertEquals("8.00", remaining.at("/members/1/net").asString());
+        assertEquals("8.00", remaining.at("/transfers/0/amount").asString());
+
+        var full = mutate(client, "POST", paymentPath(),
+                paymentRequest(people[1], "5.00", "EUR").put("date", "2030-01-03").toString());
+        assertEquals(201, full.statusCode(), full.body());
+        JsonNode second = json.readTree(full.body());
+        assertEquals("5.00", second.get("amount").asString());
+        assertEquals("EUR", second.get("currency").asString());
+        assertEquals("8.00", second.get("convertedAmount").asString());
+        assertEquals("CAD", second.get("baseCurrency").asString());
+        assertEquals("2030-01-03", second.get("date").asString());
+        assertTrue(second.get("note").isNull());
+
+        HttpClient newSession = signedIn(people[1]);
+        var persisted = get(newSession, full.headers().firstValue("Location").orElseThrow());
+        assertEquals(200, persisted.statusCode(), persisted.body());
+        assertEquals(second, json.readTree(persisted.body()));
+        assertEquals(404, get(signedIn(people[5]), full.headers().firstValue("Location").orElseThrow()).statusCode());
+
+        JsonNode settled = balances(newSession, group).at("/currencies/0");
+        assertTrue(settled.get("transfers").isEmpty());
+        assertEquals("0.00", settled.at("/members/0/net").asString());
+        assertEquals("0.00", settled.at("/members/1/net").asString());
+        assertEquals("10.00", settled.at("/members/0/owed").asString());
+        assertEquals("10.00", settled.at("/members/1/paid").asString());
+        assertEquals(json.createArrayNode().add(expense), json.readTree(get(newSession, expensePath(group)).body()));
+
+        var history = get(newSession, transactionsPath());
+        assertEquals(200, history.statusCode(), history.body());
+        JsonNode entries = json.readTree(history.body());
+        assertEquals(3, entries.size());
+        assertEquals("payment", entries.at("/0/type").asString());
+        assertEquals(second, entries.at("/0/payment"));
+        assertEquals("payment", entries.at("/1/type").asString());
+        assertEquals(first, entries.at("/1/payment"));
+        assertEquals("expense", entries.at("/2/type").asString());
+        assertEquals(expense, entries.at("/2/expense"));
+
+        jdbc.update("update users set role = ? where id = ?", UserRole.ADMIN.name(), people[5].getId());
+        HttpClient admin = signedIn(people[5]);
+        var adminHistory = get(admin, transactionsPath());
+        assertEquals(200, adminHistory.statusCode(), adminHistory.body());
+        assertEquals(entries, json.readTree(adminHistory.body()));
+        String paymentLocation = full.headers().firstValue("Location").orElseThrow();
+        var adminPayment = get(admin, paymentLocation);
+        assertEquals(200, adminPayment.statusCode(), adminPayment.body());
+        assertEquals(second, json.readTree(adminPayment.body()));
+        Group other = groups.saveAndFlush(new Group("Other", people[0], Currency.getInstance("CAD")));
+        assertEquals(404, get(admin, "/api/groups/" + other.getId() + "/payments/" + second.get("id").longValue()).statusCode());
+        assertEquals(404, mutate(admin, "POST", paymentPath(), paymentRequest(people[1], "1.00", "CAD").toString()).statusCode());
+    }
+
+    @Test
+    void rejectsInvalidPaymentsAndProtectsGroupHistory() throws Exception {
+        String valid = paymentRequest(people[1], "1.00", "CAD").toString();
+        assertEquals(401, mutate(newClient(), "POST", paymentPath(), valid).statusCode());
+        assertEquals(401, get(newClient(), transactionsPath()).statusCode());
+        HttpClient outsider = signedIn(people[5]);
+        assertEquals(404, mutate(outsider, "POST", paymentPath(), valid).statusCode());
+        assertEquals(404, get(outsider, transactionsPath()).statusCode());
+        var noCsrf = client.send(HttpRequest.newBuilder(uri(paymentPath())).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(valid)).build(), HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, noCsrf.statusCode());
+
+        assertInvalidPayment("recipientUserId", paymentRequest(people[0], "1.00", "CAD"));
+        assertInvalidPayment("recipientUserId", paymentRequest(people[5], "1.00", "CAD"));
+        assertInvalidPayment("recipientUserId", paymentRequest(people[1], "1.00", "CAD").remove(List.of("recipientUserId")));
+        for (String amount : List.of("0.00", "-1.00", "1.001", "1e2", "100000000000000000.00")) {
+            assertInvalidPayment("amount", paymentRequest(people[1], amount, "CAD"));
+        }
+        assertInvalidPayment("amount", paymentRequest(people[1], "1.00", "CAD").put("amount", 1.00));
+        assertInvalidPayment("amount", paymentRequest(people[1], "0.01", "BWP"));
+        assertInvalidPayment("currency", paymentRequest(people[1], "1.00", "ZZZ"));
+        assertInvalidPayment("date", paymentRequest(people[1], "1.00", "CAD").put("date", "2030-02-30"));
+        assertInvalidPayment("note", paymentRequest(people[1], "1.00", "CAD").put("note", "a".repeat(201)));
+        assertInvalidPayment("senderUserId", paymentRequest(people[1], "1.00", "CAD").put("senderUserId", people[2].getId()));
+        assertTrue(json.readTree(get(client, transactionsPath()).body()).isEmpty());
+        assertTrue(balances(client, group).at("/currencies/0/transfers").isEmpty());
+    }
+
+    private void assertInvalidPayment(String field, JsonNode request) throws Exception {
+        var response = mutate(client, "POST", paymentPath(), request.toString());
+        assertEquals(400, response.statusCode(), response.body());
+        assertTrue(json.readTree(response.body()).get("fields").has(field), response.body());
+    }
+
+    private ObjectNode paymentRequest(User recipient, String amount, String currency) {
+        return json.createObjectNode().put("recipientUserId", recipient.getId())
+                .put("amount", amount).put("currency", currency).put("date", "2030-01-02");
+    }
+
+    @Test
+    void allowsAdminsToReadBalancesWithoutMembershipAndDoesNotRequireCsrfForGet() throws Exception {
         HttpClient anonymous = newClient();
         assertEquals(401, get(anonymous, balancePath(group)).statusCode());
-        for (UserRole role : new UserRole[]{UserRole.REGULAR, UserRole.ADMIN}) {
-            jdbc.update("update users set role = ? where id = ?", role.name(), people[5].getId());
-            HttpClient outsider = signedIn(people[5]);
-            assertEquals(404, get(outsider, balancePath(group)).statusCode());
-            assertEquals(404, get(outsider, "/api/groups/9223372036854775807/balances").statusCode());
-        }
+        assertEquals(404, get(signedIn(people[5]), balancePath(group)).statusCode());
+        jdbc.update("update users set role = ? where id = ?", UserRole.ADMIN.name(), people[5].getId());
+        HttpClient admin = signedIn(people[5]);
+        assertEquals(withoutTimestamp(balances(client, group)), withoutTimestamp(balances(admin, group)));
+        assertEquals(404, get(admin, "/api/groups/" + Long.MAX_VALUE + "/balances").statusCode());
+        assertEquals(404, get(admin, "/api/groups/" + Long.MAX_VALUE + "/transactions").statusCode());
         memberships.deleteById(new GroupMembershipId(people[4].getId(), group.getId()));
         assertEquals(404, get(signedIn(people[4]), balancePath(group)).statusCode());
-        assertEquals(200, get(client, balancePath(group)).statusCode());
     }
 
     private JsonNode createExpense(Group target, String currency, String amount, User payer, User... participants) throws Exception {
@@ -250,12 +375,13 @@ class BalanceControllerTest {
     }
 
     private Map<String, Object> profile(int index) {
-        return Map.of("id", people[index].getId(), "email", people[index].getEmail());
+        return Map.of("id", people[index].getId(), "username", "member" + index);
     }
 
     private List<Map<String, Object>> profiles(JsonNode node) throws Exception {
         List<Map<String, Object>> result = new ArrayList<>();
-        for (JsonNode profile : node) result.add(Map.of("id", profile.get("id").longValue(), "email", profile.get("email").asString()));
+        for (JsonNode profile : node) result.add(Map.of("id", profile.get("id").longValue(),
+                "username", profile.get("username").asString()));
         return result;
     }
 
@@ -289,6 +415,8 @@ class BalanceControllerTest {
 
     private String balancePath(Group target) { return "/api/groups/" + target.getId() + "/balances"; }
     private String expensePath(Group target) { return "/api/groups/" + target.getId() + "/expenses"; }
+    private String paymentPath() { return "/api/groups/" + group.getId() + "/payments"; }
+    private String transactionsPath() { return "/api/groups/" + group.getId() + "/transactions"; }
     private URI uri(String path) { return URI.create("http://localhost:" + port + path); }
 
     private HttpClient newClient() {

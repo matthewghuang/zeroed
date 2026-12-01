@@ -1,5 +1,6 @@
 package com.zeroed.app.models;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -26,9 +28,12 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
+
+import com.zeroed.app.dto.ConversionQuote;
 @Entity
 @Table(name = "expenses")
-@Check(constraints = "amount_minor > 0 and currency_exponent between 0 and 4 and split_type = 'EQUAL'")
+@Check(name = "expenses_values_check", constraints = "amount_minor > 0 and currency_exponent between 0 and 4 "
+        + "and split_type in ('EQUAL', 'PERCENTAGE', 'EXACT') and converted_amount_minor >= 0 and exchange_rate > 0")
 public class Expense {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,6 +46,10 @@ public class Expense {
     @Column(nullable = false, length = 200)
     private String description;
 
+    @ColumnDefault("'" + ExpenseCategory.OTHER + "'")
+    @Column(nullable = false, length = 32)
+    private String category;
+
     @Column(name = "amount_minor", nullable = false)
     private long amountMinor;
 
@@ -49,6 +58,15 @@ public class Expense {
 
     @Column(name = "currency_exponent", nullable = false)
     private int currencyExponent;
+
+    @Column(name = "converted_amount_minor", nullable = false)
+    private long convertedAmountMinor;
+
+    @Column(name = "exchange_rate", nullable = false, precision = 38, scale = 18)
+    private BigDecimal exchangeRate;
+
+    @Column(name = "rate_date", nullable = false)
+    private LocalDate rateDate;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "paid_by_user_id", nullable = false)
@@ -59,7 +77,7 @@ public class Expense {
     private User createdBy;
 
     @Column(name = "split_type", nullable = false, length = 16)
-    private String splitType = "EQUAL";
+    private String splitType;
 
     @Column(name = "expense_date", nullable = false)
     private LocalDate date;
@@ -76,16 +94,18 @@ public class Expense {
 
     protected Expense() {}
 
-    public Expense(Group group, String description, long amountMinor, Currency currency,
-                   User paidBy, User createdBy, LocalDate date) {
+    public Expense(Group group, String description, String category, long amountMinor, Currency currency,
+                   User paidBy, User createdBy, LocalDate date, ConversionQuote conversion) {
         this.group = group;
         this.description = description;
+        this.category = category;
         this.amountMinor = amountMinor;
         this.currency = currency.getCurrencyCode();
         this.currencyExponent = currency.getDefaultFractionDigits();
         this.paidBy = paidBy;
         this.createdBy = createdBy;
         this.date = date;
+        applyConversion(conversion);
     }
 
     @PrePersist
@@ -98,12 +118,18 @@ public class Expense {
         updatedAt = createdAt;
     }
 
-    public void addSplit(User user, long amountMinor) {
-        splits.add(new ExpenseSplit(this, user, amountMinor));
+    public void applyConversion(ConversionQuote conversion) {
+        if (!group.getBaseCurrency().equals(conversion.baseCurrency())) {
+            throw new IllegalArgumentException("Conversion must use the group's base currency");
+        }
+        convertedAmountMinor = conversion.convertedAmountMinor();
+        exchangeRate = new BigDecimal(conversion.exchangeRate());
+        rateDate = conversion.rateDate();
     }
 
-    public void update(String description, long amountMinor, Currency currency, User paidBy, LocalDate date) {
+    public void update(String description, String category, long amountMinor, Currency currency, User paidBy, LocalDate date) {
         this.description = description;
+        this.category = category;
         this.amountMinor = amountMinor;
         this.currency = currency.getCurrencyCode();
         this.currencyExponent = currency.getDefaultFractionDigits();
@@ -114,35 +140,44 @@ public class Expense {
         this.updatedAt = now.isAfter(nextTimestamp) ? now : nextTimestamp;
     }
 
-    public void recalculateEqualSplits(List<User> participants) {
+    public record Share(User user, long amountMinor, BigDecimal value) {}
+
+    public void replaceSplits(ExpenseSplitType type, List<Share> shares) {
+        splitType = type.name();
+        if (splits.isEmpty()) {
+            for (Share share : shares) splits.add(new ExpenseSplit(this, share));
+            return;
+        }
         Map<Long, ExpenseSplit> remaining = new HashMap<>();
         for (ExpenseSplit split : splits) remaining.put(split.getUser().getId(), split);
-        long share = amountMinor / participants.size();
-        long remainder = amountMinor % participants.size();
-        // Participants are ordered by ID so the lowest IDs receive the remainder.
-        for (int index = 0; index < participants.size(); index++) {
-            User participant = participants.get(index);
-            long amount = share + (index < remainder ? 1 : 0);
-            ExpenseSplit split = remaining.remove(participant.getId());
+        for (Share share : shares) {
+            ExpenseSplit split = remaining.remove(share.user().getId());
             if (split == null) {
-                addSplit(participant, amount);
+                splits.add(new ExpenseSplit(this, share));
             } else {
-                split.setAmountMinor(amount);
+                split.update(share);
             }
         }
-        // Keep overlapping composite-key rows managed; only departed participants are orphans.
-        splits.removeIf(split -> remaining.containsKey(split.getUser().getId()));
+        // Keep overlapping composite-key rows managed; only removed participants are orphans.
+        if (!remaining.isEmpty()) splits.removeIf(split -> remaining.containsKey(split.getUser().getId()));
     }
 
     public Long getId() { return id; }
     public Group getGroup() { return group; }
     public String getDescription() { return description; }
+    public String getCategory() { return category; }
     public long getAmountMinor() { return amountMinor; }
     public String getCurrency() { return currency; }
     public int getCurrencyExponent() { return currencyExponent; }
+    public long getConvertedAmountMinor() { return convertedAmountMinor; }
+    public BigDecimal getExchangeRate() { return exchangeRate; }
+    public LocalDate getRateDate() { return rateDate; }
+    public int getBaseCurrencyExponent() {
+        return Currency.getInstance(group.getBaseCurrency()).getDefaultFractionDigits();
+    }
     public User getPaidBy() { return paidBy; }
     public User getCreatedBy() { return createdBy; }
-    public String getSplitType() { return splitType; }
+    public ExpenseSplitType getSplitType() { return ExpenseSplitType.valueOf(splitType); }
     public LocalDate getDate() { return date; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

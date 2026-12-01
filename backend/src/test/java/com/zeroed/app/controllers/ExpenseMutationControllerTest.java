@@ -12,7 +12,11 @@ import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Currency;
 
+import org.junit.jupiter.api.AfterAll;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,11 +42,21 @@ import tools.jackson.databind.node.ObjectNode;
     "spring.datasource.url=jdbc:h2:mem:expense-mutation-tests;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa", "spring.datasource.password=",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
     "spring.jpa.hibernate.ddl-auto=create-drop", "spring.jpa.show-sql=false",
+    "spring.sql.init.mode=never",
     "spring.session.jdbc.initialize-schema=always"
 })
 class ExpenseMutationControllerTest {
+    private static final FrankfurterStub RATES = new FrankfurterStub();
+
+    @DynamicPropertySource
+    static void rateProperties(DynamicPropertyRegistry registry) {
+        registry.add("zeroed.exchange-rates.base-url", RATES::baseUrl);
+    }
+
+    @AfterAll
+    static void stopRates() { RATES.close(); }
+
     private static final String PASSWORD = "expense-mutation-password";
     private static final String HASH = new BCryptPasswordEncoder().encode(PASSWORD);
 
@@ -71,7 +85,7 @@ class ExpenseMutationControllerTest {
         payer = users.saveAndFlush(new User("payer@example.com", HASH));
         third = users.saveAndFlush(new User("third@example.com", HASH));
         outsider = users.saveAndFlush(new User("outsider@example.com", HASH));
-        group = groups.saveAndFlush(new Group("Trip", creator));
+        group = groups.saveAndFlush(new Group("Trip", creator, Currency.getInstance("CAD")));
         for (User member : new User[] {creator, payer, third}) {
             memberships.saveAndFlush(new GroupMembership(member, group));
         }
@@ -105,17 +119,15 @@ class ExpenseMutationControllerTest {
         assertEquals("2030-02-28", updated.get("date").asString());
         assertEquals(third.getId().longValue(), updated.at("/paidBy/id").longValue());
         assertEquals(json.readTree("""
-                [{"userId": %d, "amount": "6.01"}, {"userId": %d, "amount": "6.00"}]
+                [{"userId": %d, "amount": "9.61"}, {"userId": %d, "amount": "9.61"}]
                 """.formatted(creator.getId(), third.getId())), updated.get("splits"));
         assertEquals(updated, read(client, path(original)));
         assertEquals(updated, read(client, expensePath()).get(0));
         assertEquals(2, jdbc.queryForObject("select count(*) from expense_splits where expense_id = ?", Integer.class, id));
-        assertEquals(1201L, jdbc.queryForObject("select sum(amount_minor) from expense_splits where expense_id = ?", Long.class, id));
-        assertEquals(0L, net(creator, "CAD"));
+        assertEquals(1922L, jdbc.queryForObject("select sum(amount_minor) from expense_splits where expense_id = ?", Long.class, id));
+        assertEquals(-961L, net(creator, "CAD"));
         assertEquals(0L, net(payer, "CAD"));
-        assertEquals(-601L, net(creator, "EUR"));
-        assertEquals(0L, net(payer, "EUR"));
-        assertEquals(601L, net(third, "EUR"));
+        assertEquals(961L, net(third, "CAD"));
     }
 
     @Test
@@ -158,6 +170,7 @@ class ExpenseMutationControllerTest {
     @Test
     void onlyCreatorCanModifyAnExpenseEvenWhenOtherUsersAreAdmins() throws Exception {
         JsonNode original = createExpense(validRequest());
+        assertEquals(404, get(signedIn(outsider), path(original)).statusCode());
         jdbc.update("update users set role = 'ADMIN' where id in (?, ?)", payer.getId(), outsider.getId());
         HttpClient member = signedIn(payer);
         assertEquals(200, get(member, path(original)).statusCode());
@@ -165,7 +178,7 @@ class ExpenseMutationControllerTest {
         assertEquals(403, mutate(member, "DELETE", path(original), null).statusCode());
 
         HttpClient nonMember = signedIn(outsider);
-        assertEquals(404, get(nonMember, path(original)).statusCode());
+        assertEquals(original, read(nonMember, path(original)));
         assertEquals(404, mutate(nonMember, "PATCH", path(original), "{\"description\":\"Hidden\"}").statusCode());
         assertEquals(404, mutate(nonMember, "DELETE", path(original), null).statusCode());
         assertEquals(original, read(client, path(original)));
@@ -241,6 +254,216 @@ class ExpenseMutationControllerTest {
         assertEquals(404, mutate(client, "DELETE", path(deleted), null).statusCode());
     }
 
+    @Test
+    void amountEditsAndPreviewUseHistoricalLockedRateWhileCurrencyChangesRequote() throws Exception {
+        JsonNode created = createExpense(validRequest().put("currency", "USD"));
+        long id = created.get("id").longValue();
+        // Represents an expense locked on a previous day, unlike today's provider quote of 1.4.
+        jdbc.update("update expenses set exchange_rate = 1.37, converted_amount_minor = 1370 where id = ?", id);
+        jdbc.update("update expense_splits set amount_minor = 685 where expense_id = ?", id);
+        var preview = mutate(client, "POST", path(created) + "/quote", "{\"amount\":\"20\",\"currency\":\"USD\"}");
+        assertEquals(200, preview.statusCode(), preview.body());
+        assertEquals("27.40", json.readTree(preview.body()).get("convertedAmount").asString());
+        var response = mutate(client, "PATCH", path(created), "{\"amount\":\"20\"}");
+        assertEquals(200, response.statusCode(), response.body());
+        JsonNode updated = json.readTree(response.body());
+        assertEquals("27.40", updated.get("convertedAmount").asString());
+        assertEquals("1.37", updated.get("exchangeRate").asString());
+        assertEquals(created.get("rateDate"), updated.get("rateDate"));
+        assertEquals(1370L, net(payer, "CAD"));
+
+        response = mutate(client, "PATCH", path(created), "{\"currency\":\"EUR\"}");
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("32.00", json.readTree(response.body()).get("convertedAmount").asString());
+        response = mutate(client, "PATCH", path(created), "{\"currency\":\"CHF\"}");
+        assertEquals(503, response.statusCode(), response.body());
+        assertEquals("EUR", read(client, path(created)).get("currency").asString());
+        response = mutate(client, "PATCH", path(created), "{\"description\":\"Still editable\"}");
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("32.00", json.readTree(response.body()).get("convertedAmount").asString());
+    }
+
+    @Test
+    void savesAndUpdatesSupportedCategoriesWithoutReclassifyingTheExpense() throws Exception {
+        JsonNode created = createExpense(validRequest().put("category", "Dining"));
+        String path = path(created);
+        assertEquals("Dining", created.path("category").asString());
+        assertEquals("Dining", read(client, path).path("category").asString());
+
+        var renamed = mutate(client, "PATCH", path, "{\"description\":\"Updated title\"}");
+        assertEquals(200, renamed.statusCode(), renamed.body());
+        assertEquals("Dining", json.readTree(renamed.body()).path("category").asString());
+
+        var recategorized = mutate(client, "PATCH", path, "{\"category\":\"Other\"}");
+        assertEquals(200, recategorized.statusCode(), recategorized.body());
+        assertEquals("Other", read(client, path).path("category").asString());
+        assertEquals("Other", createExpense(validRequest()).path("category").asString());
+    }
+
+    @Test
+    void rejectsUnsupportedCategoriesOnCreateAndUpdate() throws Exception {
+        var invalidCreate = mutate(client, "POST", expensePath(),
+                json.writeValueAsString(validRequest().put("category", "Made up")));
+        assertEquals(400, invalidCreate.statusCode(), invalidCreate.body());
+        JsonNode error = json.readTree(invalidCreate.body());
+        assertEquals("validation_failed", error.path("error").asString());
+        assertTrue(error.path("fields").has("category"));
+
+        JsonNode created = createExpense(validRequest());
+        var invalidUpdate = mutate(client, "PATCH", path(created), "{\"category\":null}");
+        assertEquals(400, invalidUpdate.statusCode(), invalidUpdate.body());
+        assertEquals("validation_failed", json.readTree(invalidUpdate.body()).path("error").asString());
+    }
+
+    @Test
+    void percentageUsesLargestRemainderAndKeepsOmittedHistoricalSharesOnEdit() throws Exception {
+        ObjectNode request = customRequest("percentage", "0.02", "CAD");
+        request.putArray("splits").add(split(third, "33.3334"))
+                .add(split(payer, "33.3333")).add(split(creator, "33.3333"));
+        JsonNode original = createExpense(request);
+        assertEquals("percentage", original.path("splitType").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "33.3333", "0.01"))
+                .add(allocated(payer, "33.3333", "0.00")).add(allocated(third, "33.3334", "0.01")),
+                original.path("splits"));
+
+        memberships.deleteById(new GroupMembershipId(payer.getId(), group.getId()));
+        JsonNode updated = patch(original, "{\"amount\":\"0.05\",\"currency\":\"USD\"}");
+        assertEquals("0.07", updated.path("convertedAmount").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "33.3333", "0.02"))
+                .add(allocated(payer, "33.3333", "0.02")).add(allocated(third, "33.3334", "0.03")),
+                updated.path("splits"));
+        assertEquals(updated, read(client, path(original)));
+        assertEquals(updated, read(client, expensePath()).get(0));
+
+        ObjectNode replacement = json.createObjectNode();
+        replacement.putArray("splits").add(split(payer, "100"));
+        assertInvalid(mutate(client, "PATCH", path(original), replacement.toString()), "splits");
+        assertEquals(updated, read(client, path(original)));
+    }
+
+    @Test
+    void rejectsRatioForCreationAndEditing() throws Exception {
+        ObjectNode request = customRequest("ratio", "10", "CAD");
+        request.putArray("splits").add(split(creator, "1")).add(split(third, "3"));
+        assertInvalid(mutate(client, "POST", expensePath(), request.toString()), "splitType");
+        JsonNode original = createExpense(validRequest());
+        assertInvalid(mutate(client, "PATCH", path(original), request.toString()), "splitType");
+        assertEquals(original, read(client, path(original)));
+    }
+
+    @Test
+    void switchesFromEqualToPercentageAndBack() throws Exception {
+        JsonNode original = createExpense(validRequest());
+        assertInvalid(mutate(client, "PATCH", path(original), "{\"splitType\":\"percentage\"}"), "splits");
+        ObjectNode request = json.createObjectNode().put("splitType", "percentage").put("amount", "999999999.99");
+        request.putArray("splits").add(split(third, "50")).add(split(creator, "50"));
+        JsonNode percentage = patch(original, request.toString());
+        assertEquals("percentage", percentage.path("splitType").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "50", "500000000.00"))
+                .add(allocated(third, "50", "499999999.99")), percentage.path("splits"));
+
+        JsonNode edited = patch(original, "{\"amount\":\"0.01\"}");
+        assertEquals(json.createArrayNode().add(allocated(creator, "50", "0.01"))
+                .add(allocated(third, "50", "0.00")), edited.path("splits"));
+        ObjectNode percentages = json.createObjectNode();
+        percentages.putArray("splits").add(split(creator, "25")).add(split(third, "75"));
+        assertEquals(json.createArrayNode().add(allocated(creator, "25", "0.00"))
+                .add(allocated(third, "75", "0.01")), patch(original, percentages.toString()).path("splits"));
+        JsonNode equal = patch(original, "{\"splitType\":\"equal\"}");
+        assertEquals("equal", equal.path("splitType").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, null, "0.01"))
+                .add(allocated(third, null, "0.00")), equal.path("splits"));
+        assertEquals(equal, read(client, path(original)));
+    }
+
+    @Test
+    void exactConvertsOriginalSharesAndRejectsEditsThatWouldInvalidateThem() throws Exception {
+        ObjectNode request = customRequest("exact", "0.06", "USD");
+        request.putArray("splits").add(split(third, "0.04")).add(split(payer, "0.01"))
+                .add(split(creator, "0.01"));
+        JsonNode original = createExpense(request);
+        assertEquals("exact", original.path("splitType").asString());
+        assertEquals("0.08", original.path("convertedAmount").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "0.01", "0.01"))
+                .add(allocated(payer, "0.01", "0.01")).add(allocated(third, "0.04", "0.06")),
+                original.path("splits"));
+
+        assertInvalid(mutate(client, "PATCH", path(original), "{\"amount\":\"0.07\"}"), "splits");
+        assertInvalid(mutate(client, "PATCH", path(original), "{\"currency\":\"JPY\",\"amount\":\"1\"}"), "splits");
+        assertEquals(original, read(client, path(original)));
+        JsonNode balances = read(client, "/api/groups/" + group.getId() + "/balances").at("/currencies/0/members");
+        assertEquals("0.01", balances.at("/0/owed").asString());
+        assertEquals("0.08", balances.at("/1/paid").asString());
+        assertEquals("0.06", balances.at("/2/owed").asString());
+
+        ObjectNode replacement = json.createObjectNode().put("amount", "0.01").put("currency", "BWP");
+        replacement.putArray("splits").add(split(creator, "0")).add(split(third, "0.01"));
+        JsonNode zeroConverted = patch(original, replacement.toString());
+        assertEquals("0.00", zeroConverted.path("convertedAmount").asString());
+        assertEquals(json.createArrayNode().add(allocated(creator, "0.00", "0.00"))
+                .add(allocated(third, "0.01", "0.00")), zeroConverted.path("splits"));
+        assertEquals(zeroConverted, read(client, path(original)));
+    }
+
+    @Test
+    void rejectsInvalidCustomSplitInputsBeforeSaving() throws Exception {
+        ObjectNode percentage = customRequest("percentage", "10", "CAD");
+        ObjectNode exact = customRequest("exact", "10", "CAD");
+        var validPercentage = json.createArrayNode().add(split(creator, "100"));
+        ObjectNode equal = validRequest();
+        equal.remove("participantIds");
+        for (ObjectNode invalid : new ObjectNode[] {
+                percentage.deepCopy(),
+                percentage.deepCopy().set("splits", json.createArrayNode()),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "-1"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100").put("amount", "2"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100").put("value", 100))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "50")).add(split(creator, "50"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(outsider, "100"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "99.9999"))),
+                percentage.deepCopy().set("splits", json.createArrayNode().add(split(creator, "100.00001"))),
+                exact.deepCopy().set("splits", json.createArrayNode().add(split(creator, "10.001"))),
+                exact.deepCopy().set("splits", json.createArrayNode().add(split(creator, "9.99"))),
+                equal.set("splits", validPercentage)
+        }) {
+            assertInvalid(mutate(client, "POST", expensePath(), invalid.toString()), "splits");
+        }
+        assertInvalid(mutate(client, "POST", expensePath(), percentage.putNull("splitType").toString()), "splitType");
+        ObjectNode conflict = validRequest().put("splitType", "percentage").set("splits", validPercentage);
+        assertInvalid(mutate(client, "POST", expensePath(), conflict.toString()), "participantIds");
+        assertEquals(json.createArrayNode(), read(client, expensePath()));
+    }
+
+    private ObjectNode customRequest(String type, String amount, String currency) {
+        ObjectNode request = validRequest().put("splitType", type).put("amount", amount).put("currency", currency);
+        request.remove("participantIds");
+        return request;
+    }
+
+    private ObjectNode split(User user, String value) {
+        return json.createObjectNode().put("userId", user.getId()).put("value", value);
+    }
+
+    private ObjectNode allocated(User user, String value, String amount) {
+        // Parse the ID as JSON so Jackson uses the same numeric node type as the response.
+        ObjectNode split = json.createObjectNode().set("userId", json.readTree(user.getId().toString())).put("amount", amount);
+        if (value != null) split.put("value", value);
+        return split;
+    }
+
+    private JsonNode patch(JsonNode expense, String body) throws Exception {
+        var response = mutate(client, "PATCH", path(expense), body);
+        assertEquals(200, response.statusCode(), response.body());
+        return json.readTree(response.body());
+    }
+
+    private void assertInvalid(HttpResponse<String> response, String field) {
+        assertEquals(400, response.statusCode(), response.body());
+        JsonNode error = json.readTree(response.body());
+        assertEquals("validation_failed", error.path("error").asString(), response.body());
+        assertTrue(error.path("fields").has(field), response.body());
+    }
+
     private ObjectNode validRequest() {
         ObjectNode request = json.createObjectNode().put("description", "Dinner").put("amount", "10.00")
                 .put("currency", "CAD").put("paidByUserId", payer.getId()).put("date", "2030-01-01");
@@ -260,9 +483,9 @@ class ExpenseMutationControllerTest {
 
     // Balances are derived, not stored: assert the credit/debit inputs in integer minor units.
     private long net(User user, String currency) {
-        long paid = jdbc.queryForObject("select coalesce(sum(amount_minor), 0) from expenses where group_id = ? and paid_by_user_id = ? and currency = ?",
+        long paid = jdbc.queryForObject("select coalesce(sum(converted_amount_minor), 0) from expenses e join groups g on g.id = e.group_id where e.group_id = ? and e.paid_by_user_id = ? and g.base_currency = ?",
                 Long.class, group.getId(), user.getId(), currency);
-        long owed = jdbc.queryForObject("select coalesce(sum(s.amount_minor), 0) from expense_splits s join expenses e on e.id = s.expense_id where e.group_id = ? and s.user_id = ? and e.currency = ?",
+        long owed = jdbc.queryForObject("select coalesce(sum(s.amount_minor), 0) from expense_splits s join expenses e on e.id = s.expense_id join groups g on g.id = e.group_id where e.group_id = ? and s.user_id = ? and g.base_currency = ?",
                 Long.class, group.getId(), user.getId(), currency);
         return paid - owed;
     }

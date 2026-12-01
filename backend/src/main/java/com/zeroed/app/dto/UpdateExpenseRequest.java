@@ -3,15 +3,14 @@ package com.zeroed.app.dto;
 import java.time.LocalDate;
 import java.util.Currency;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import com.zeroed.app.exceptions.ExpenseRequestException;
 
 import tools.jackson.databind.JsonNode;
 
-public record UpdateExpenseRequest(String description, String amount, Currency currency,
-                                   LocalDate date, Long paidByUserId, List<Long> participantIds) {
+public record UpdateExpenseRequest(String description, String category, String amount, Currency currency,
+                                   LocalDate date, Long paidByUserId, ExpenseSplitRequest split) {
     private static final long[] POWERS_OF_TEN = {1, 10, 100, 1000, 10000};
 
     public static UpdateExpenseRequest from(JsonNode body) {
@@ -24,6 +23,8 @@ public record UpdateExpenseRequest(String description, String amount, Currency c
         Map<String, String> errors = ExpenseRequestValidation.supportedFields(body);
         String description = body.has("description")
                 ? ExpenseRequestValidation.description(body.get("description"), errors) : null;
+        String category = body.has("category")
+                ? ExpenseRequestValidation.category(body.get("category"), errors) : null;
         Currency currency = body.has("currency")
                 ? ExpenseRequestValidation.currency(body.get("currency"), errors) : null;
         String amount = body.has("amount")
@@ -32,10 +33,9 @@ public record UpdateExpenseRequest(String description, String amount, Currency c
                 ? ExpenseRequestValidation.date(body.get("date"), errors) : null;
         Long payer = body.has("paidByUserId")
                 ? ExpenseRequestValidation.paidByUserId(body.get("paidByUserId"), errors) : null;
-        List<Long> ids = body.has("participantIds")
-                ? ExpenseRequestValidation.participantIds(body.get("participantIds"), errors) : null;
+        ExpenseSplitRequest split = ExpenseSplitRequest.from(body, errors);
         ExpenseRequestValidation.throwIfInvalid(errors);
-        return new UpdateExpenseRequest(description, amount, currency, date, payer, ids);
+        return new UpdateExpenseRequest(description, category, amount, currency, date, payer, split);
     }
 
     public long amountMinor(long currentMinor, int currentExponent, Currency effectiveCurrency) {

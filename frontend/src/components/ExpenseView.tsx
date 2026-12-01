@@ -1,74 +1,122 @@
-import { useState, } from 'react';
+import { useEffect, useState } from 'react';
+import api, { type Expense, type MemberProfile } from '../api';
 import ErrorNotif from './ErrorNotif';
-
-interface Member {
-    id: number;
-    email: string;
-}
-interface Expense {
-    id: number;
-    description: string;
-    amount: number;
-    currency: string;
-    date: string;
-    paidByUserId: number;
-}
-
+import ExpenseForm from './ExpenseForm';
+import memberLabel from '../memberLabel';
 
 interface ExpenseViewProps {
-    selectedGroup: { id: number; name: string } | null;
-    selectedExpense: Expense | null;
-    members: Member[]
-    onOpenExpenseEdit: () => void
+    selectedGroup: { id: number; name: string; baseCurrency: string };
+    expenseId: string;
+    members: MemberProfile[] | null;
+    membersError?: string;
+    currentUserId: number | null;
     onBackToList: () => void;
 }
 
+function ExpenseView({ selectedGroup, expenseId, members, membersError, currentUserId, onBackToList }: ExpenseViewProps) {
+    const { id: groupId, name, baseCurrency } = selectedGroup;
+    const [expense, setExpense] = useState<Expense | null>(null);
+    const [errorMessage, setErrorMessage] = useState('');
+    const [isEditing, setIsEditing] = useState(false);
 
-function ExpenseView({ selectedGroup, selectedExpense, members, onOpenExpenseEdit, onBackToList }: ExpenseViewProps) {
-    const [errorMessage] = useState('');
+    useEffect(() => {
+        const controller = new AbortController();
+        api.get<Expense>(`/api/expenses/${encodeURIComponent(expenseId)}`, { signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                if (data.groupId === groupId) {
+                    setExpense(data);
+                } else {
+                    setErrorMessage('Expense not found in this group.');
+                }
+            }, () => {
+                if (!controller.signal.aborted) setErrorMessage('Unable to load expense details. Please try again.');
+            });
+        return () => controller.abort();
+    }, [expenseId, groupId]);
 
-    const getMemberEmail = (userId: number) => {
-        const member = members.find(m => m.id === userId);
-        return member ? member.email : "Unknown Member";
+    const canEdit = expense !== null && expense.createdBy.id === currentUserId;
+
+    if (isEditing && canEdit) {
+        return (
+            <ExpenseForm
+                groupId={groupId}
+                baseCurrency={baseCurrency}
+                members={members}
+                membersError={membersError}
+                currentUserId={currentUserId}
+                expense={expense}
+                onExpenseCreated={(updatedExpense) => {
+                    if (updatedExpense) setExpense(updatedExpense);
+                    setIsEditing(false);
+                }}
+                onExpenseDeleted={onBackToList}
+            />
+        );
     }
 
     return (
-        <div className="container-fluid card border border-secondary text-white mb-3 shadow-lg p-4 h-100" style={{ backgroundColor: '#342835' }}>
-            <h1 className="text-center mb-4">{selectedGroup?.name}</h1>
-            <button
-                className="btn btn-outline-light"
-                onClick={onOpenExpenseEdit}
-            >
-                Edit Expense
-            </button>
-            <button
-                className="btn btn-outline-light"
-                onClick={onBackToList}
-            >
-                Back
-            </button>
+        <div className="zeroed-card card border border-secondary text-white mb-3 shadow-lg p-3 p-md-4 overflow-auto">
+            <h1 className="h2 text-center text-break mb-3 mb-md-4">{name}</h1>
 
-            {/* Display Members and expense and their info */}
+            <div className="d-flex flex-column flex-sm-row gap-2 mb-3">
+                {canEdit && (
+                    <button
+                        type="button"
+                        className="btn btn-outline-light touch-target-btn flex-sm-fill"
+                        onClick={() => setIsEditing(true)}
+                    >
+                        Edit Expense
+                    </button>
+                )}
+                <button
+                    type="button"
+                    className="btn btn-outline-light touch-target-btn flex-sm-fill"
+                    onClick={onBackToList}
+                >
+                    Back
+                </button>
+            </div>
 
             {errorMessage && <ErrorNotif message={errorMessage} />}
-`           {selectedExpense ? (
-                <div className="card border-secondary p-4">
-                    <h3 className="mb-2">{selectedExpense.description}</h3>
-                    <p className="fs-4 fw-bold text-success mb-3">
-                        {Number(selectedExpense.amount).toFixed(2)} {selectedExpense.currency}
+            {!expense && !errorMessage && <p className="text-white-50" role="status">Loading expense…</p>}
+            {expense ? (
+                <div className="zeroed-subcard text-white p-3 p-md-4">
+                    <h3 className="mb-2 text-break">{expense.description}</h3>
+                    <p className="text-white-50 mb-2">Category: {expense.category}</p>
+                    <p className="fs-4 fw-bold text-success mb-1">{expense.amount} {expense.currency}</p>
+                    <p className="fs-5 fw-semibold mb-2">{expense.convertedAmount} {expense.baseCurrency}</p>
+                    {expense.currency !== expense.baseCurrency && (
+                        <p className="text-white-50 mb-3">Exchange rate: {expense.exchangeRate} ({expense.currency} to {expense.baseCurrency}), effective {expense.rateDate}</p>
+                    )}
+                    <p className="text-white-50 text-break mb-4">
+                        Paid by: {memberLabel(expense.paidBy, currentUserId)} on {expense.date}
                     </p>
-                    <p className="text-muted mb-4">
-                        Paid by: <span className="text-white">{getMemberEmail(selectedExpense.paidByUserId)}</span> on {selectedExpense.date}
-                    </p>
-
-                    <h4 className="border-bottom pb-2 mb-3">Split Breakdown</h4>
-                    <p className="text-muted"></p>
+                    <h4 className="h5 border-bottom border-secondary pb-2 mb-3">Split Breakdown ({expense.baseCurrency})</h4>
+                    {membersError ? (
+                        <ErrorNotif message={membersError} />
+                    ) : members === null ? (
+                        <p className="text-white-50" role="status">Loading group members…</p>
+                    ) : (
+                        <ul aria-label="Split breakdown" role="list" className="list-unstyled d-flex flex-column gap-2 mb-0">
+                            {expense.splits?.map((split) => {
+                                const member = members.find((member) => member.id === split.userId);
+                                return (
+                                    <li key={split.userId} className="d-flex flex-column flex-sm-row justify-content-sm-between gap-1 border-bottom border-secondary pb-2">
+                                        <span className="text-break">{memberLabel(member ?? { id: split.userId, username: null }, currentUserId)}</span>
+                                        <span className="d-flex align-items-baseline gap-2 flex-shrink-0">
+                                            {expense.splitType === 'percentage' && <span className="text-white-50">{split.value}%</span>}
+                                            <strong>{split.amount} {expense.baseCurrency}</strong>
+                                        </span>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    )}
                 </div>
-            ) : (
-                <div className="text-center p-4 text-muted">No expense selected</div>
-            )}
+            ) : null}
         </div>
-    )
+    );
 }
 
-export default ExpenseView
+export default ExpenseView;

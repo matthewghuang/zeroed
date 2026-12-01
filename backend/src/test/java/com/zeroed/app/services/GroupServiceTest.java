@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Currency;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -53,13 +54,13 @@ class GroupServiceTest {
     private User targetUser;
 
     @Test
-    void addGroupMemberNormalizesEmailAndSavesMembership() {
+    void addGroupMemberNormalizesUsernameAndSavesMembership() {
         Group group = groupForMemberAddition();
-        when(userRepository.findByEmail("sam@example.com")).thenReturn(Optional.of(targetUser));
+        when(userRepository.findByUsername("sam")).thenReturn(Optional.of(targetUser));
         when(targetUser.getId()).thenReturn(57L);
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
-        assertEquals(targetUser, service.addGroupMember(7L, " SAM@example.com ", currentUser));
+        assertEquals(targetUser, service.addGroupMember(7L, " SAM ", currentUser));
 
         ArgumentCaptor<GroupMembership> captor = ArgumentCaptor.forClass(GroupMembership.class);
         verify(groupMembershipRepository).save(captor.capture());
@@ -70,26 +71,26 @@ class GroupServiceTest {
     @Test
     void addGroupMemberRejectsDuplicateMembership() {
         groupForMemberAddition();
-        when(userRepository.findByEmail("sam@example.com")).thenReturn(Optional.of(targetUser));
+        when(userRepository.findByUsername("sam")).thenReturn(Optional.of(targetUser));
         when(targetUser.getId()).thenReturn(57L);
         when(groupMembershipRepository.existsById(new GroupMembershipId(57L, 7L))).thenReturn(true);
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.addGroupMember(7L, "sam@example.com", currentUser));
+                () -> service.addGroupMember(7L, "sam", currentUser));
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         verify(groupMembershipRepository, never()).save(any());
     }
 
     @Test
-    void addGroupMemberRejectsUnknownEmail() {
+    void addGroupMemberRejectsUnknownUsername() {
         groupForMemberAddition();
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("missing")).thenReturn(Optional.empty());
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                () -> service.addGroupMember(7L, "missing@example.com", currentUser));
+                () -> service.addGroupMember(7L, "missing", currentUser));
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         verify(groupMembershipRepository, never()).save(any());
@@ -111,7 +112,7 @@ class GroupServiceTest {
     private Group groupForMemberAddition() {
         when(currentUser.getId()).thenReturn(42L);
         when(groupMembershipRepository.existsById(new GroupMembershipId(42L, 7L))).thenReturn(true);
-        Group group = new Group("Trip", currentUser);
+        Group group = new Group("Trip", currentUser, Currency.getInstance("CAD"));
         ReflectionTestUtils.setField(group, "id", 7L);
         when(groupRepository.findById(7L)).thenReturn(Optional.of(group));
         return group;
@@ -148,8 +149,8 @@ class GroupServiceTest {
         when(admin.getRole()).thenReturn(UserRole.ADMIN);
         User otherUser = new User("other@example.com", "encoded-password");
         List<Group> allGroups = List.of(
-                new Group("Vancouver Trip", otherUser),
-                new Group("Housemates", otherUser));
+                new Group("Vancouver Trip", otherUser, Currency.getInstance("CAD")),
+                new Group("Housemates", otherUser, Currency.getInstance("CAD")));
         when(groupRepository.findAll()).thenReturn(allGroups);
         GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
 
@@ -185,5 +186,14 @@ class GroupServiceTest {
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         verifyNoInteractions(groupMembershipRepository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cad", "ZZZ", "XXX", "", "US"})
+    void createGroupRejectsUnsupportedBaseCurrency(String code) {
+        GroupService service = new GroupService(groupRepository, groupMembershipRepository, userRepository);
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> service.createGroup("Trip", code, currentUser)).getStatusCode());
+        verifyNoInteractions(groupRepository, groupMembershipRepository);
     }
 }

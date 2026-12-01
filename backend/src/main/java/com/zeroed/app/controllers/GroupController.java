@@ -49,7 +49,7 @@ public class GroupController {
         }
 
         List<GroupResponse> groups = groupService.getGroupsForUser(currentUser).stream()
-                .map(group -> new GroupResponse(group.getId(), group.getName(), group.getCreatedAt()))
+                .map(group -> new GroupResponse(group.getId(), group.getName(), group.getCreatedAt(), group.getBaseCurrency()))
                 .toList();
         return ResponseEntity.ok(groups);
     }
@@ -69,7 +69,7 @@ public class GroupController {
         }
 
         List<GroupMemberResponse> members = groupService.getGroupMembers(groupId, currentUser).stream()
-                .map(user -> new GroupMemberResponse(user.getId(), user.getEmail()))
+                .map(GroupMemberResponse::from)
                 .toList();
         return ResponseEntity.ok(members);
     }
@@ -88,9 +88,9 @@ public class GroupController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        User member = groupService.addGroupMember(groupId, request.email(), currentUser);
+        User member = groupService.addGroupMember(groupId, request.username(), currentUser);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new GroupMemberResponse(member.getId(), member.getEmail()));
+                .body(GroupMemberResponse.from(member));
     }
 
     @PostMapping
@@ -109,11 +109,10 @@ public class GroupController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        //call GroupService.createGroup(request.name(), currentUser)
-        Group group = groupService.createGroup(request.name(), currentUser);
+        Group group = groupService.createGroup(request.name(), request.baseCurrency(), currentUser);
 
         // return 201 with the new group
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new GroupResponse(group.getId(), group.getName(), group.getCreatedAt()));
+                .body(new GroupResponse(group.getId(), group.getName(), group.getCreatedAt(), group.getBaseCurrency()));
     }
 }
