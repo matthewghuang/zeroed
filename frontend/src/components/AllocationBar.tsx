@@ -8,6 +8,7 @@ interface AllocationBarProps {
   units: number[] | null;
   total: number;
   digits: number;
+  step?: number;
   colorFor: (index: number) => string;
   formatValue: (units: number) => string;
   onChange: (index: number, left: number, right: number) => void;
@@ -29,7 +30,7 @@ function placeDividers(units: number[], total: number, width: number) {
   return { dividers, height: lanes.length * HANDLE_SIZE };
 }
 
-export default function AllocationBar({ names, units, total, digits, colorFor, formatValue, onChange }: AllocationBarProps) {
+export default function AllocationBar({ names, units, total, digits, step = 1, colorFor, formatValue, onChange }: AllocationBarProps) {
   const track = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const drag = useRef<{ pointer: number; x: number; left: number } | null>(null);
@@ -48,7 +49,7 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
   const available = units !== null && hasDividers && !crowded;
   const layout = available ? placeDividers(units, total, width) : null;
   const scale = 10 ** digits;
-  const arrowStep = Math.max(1, Math.round(total / 100));
+  const arrowStep = Math.max(1, Math.round(total / (100 * step)));
 
   return (
     <div className="mb-2">
@@ -63,18 +64,21 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
             {layout.dividers.map(({ x, lane }, index) => {
               const left = units[index];
               const pair = left + units[index + 1];
-              const move = (value: number) => {
-                const next = Math.max(0, Math.min(pair, value));
+              const leftStep = left / step;
+              const maxStep = Math.floor(pair / step);
+              const move = (steps: number) => {
+                // Keep any fractional remainder in the right share so the pair's total does not change.
+                const next = Math.max(0, Math.min(maxStep, steps)) * step;
                 if (next !== left) onChange(index, next, pair - next);
               };
               const onKeyDown = (event: KeyboardEvent) => {
                 switch (event.key) {
-                  case "ArrowLeft": case "ArrowDown": move(left - arrowStep); break;
-                  case "ArrowRight": case "ArrowUp": move(left + arrowStep); break;
-                  case "PageDown": move(left - 10 * arrowStep); break;
-                  case "PageUp": move(left + 10 * arrowStep); break;
+                  case "ArrowLeft": case "ArrowDown": move(Math.ceil(leftStep) - arrowStep); break;
+                  case "ArrowRight": case "ArrowUp": move(Math.floor(leftStep) + arrowStep); break;
+                  case "PageDown": move(Math.ceil(leftStep) - 10 * arrowStep); break;
+                  case "PageUp": move(Math.floor(leftStep) + 10 * arrowStep); break;
                   case "Home": move(0); break;
-                  case "End": move(pair); break;
+                  case "End": move(maxStep); break;
                   default: return;
                 }
                 event.preventDefault();
@@ -84,7 +88,7 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
                   {lane > 0 && <div aria-hidden="true" className="split-chart-connector" style={{ height: lane * HANDLE_SIZE }} />}
                   <div role="slider" tabIndex={0} className="split-chart-handle" style={{ top: lane * HANDLE_SIZE }}
                     aria-label={`Adjust ${names[index]} and ${names[index + 1]}`} aria-describedby={helpId}
-                    aria-valuemin={0} aria-valuemax={pair / scale} aria-valuenow={left / scale}
+                    aria-valuemin={0} aria-valuemax={Math.max(left, maxStep * step) / scale} aria-valuenow={left / scale}
                     aria-valuetext={`${names[index]}: ${formatValue(left)}; ${names[index + 1]}: ${formatValue(pair - left)}`}
                     onKeyDown={onKeyDown}
                     onPointerDown={(event) => {
@@ -95,7 +99,10 @@ export default function AllocationBar({ names, units, total, digits, colorFor, f
                     }}
                     onPointerMove={(event) => {
                       const start = drag.current;
-                      if (start?.pointer === event.pointerId) move(start.left + Math.round((event.clientX - start.x) / width * total));
+                      if (start?.pointer === event.pointerId) {
+                        const target = start.left + (event.clientX - start.x) / width * total;
+                        move(Math.round(target / step));
+                      }
                     }}
                     onLostPointerCapture={() => { drag.current = null; }}
                   >

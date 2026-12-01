@@ -226,6 +226,39 @@ describe("Expense splits", () => {
     expect(screen.getByRole("slider", { name: "Adjust You and bob@example.com" })).toHaveAttribute("aria-valuenow", "27");
   });
 
+  it("snaps percentage drags to whole percents and preserves the adjacent total", () => {
+    open(saved("percentage", ["50", "50"]));
+    measure(300);
+    const divider = screen.getByRole("slider", { name: "Adjust You and bob@example.com" });
+    Object.assign(divider, { setPointerCapture: vi.fn() });
+    fireEvent.pointerDown(divider, { button: 0, pointerId: 1, clientX: 150 });
+
+    for (const [clientX, left, right] of [[148, "49", "51"], [151, "50", "50"], [154, "51", "49"]] as const) {
+      fireEvent.pointerMove(divider, { pointerId: 1, clientX });
+      expect(share("Share for You (%)")).toHaveValue(left);
+      expect(share("Share for bob@example.com (%)")).toHaveValue(right);
+    }
+  });
+
+  it("steps from a fractional percentage to the next whole percent in the key direction", () => {
+    open();
+    splitType("percentage");
+    enter(share("Share for You (%)"), "49.75");
+    enter(share("Share for bob@example.com (%)"), "15.5");
+    enter(share("Share for charlie@example.com (%)"), "34.75");
+    measure(300);
+    const divider = screen.getByRole("slider", { name: "Adjust You and bob@example.com" });
+
+    fireEvent.keyDown(divider, { key: "ArrowRight" });
+    expect(share("Share for You (%)")).toHaveValue("50");
+    expect(share("Share for bob@example.com (%)")).toHaveValue("15.25");
+
+    fireEvent.keyDown(divider, { key: "End" });
+    expect(share("Share for You (%)")).toHaveValue("65");
+    expect(share("Share for bob@example.com (%)")).toHaveValue("0.25");
+    expect(share("Share for charlie@example.com (%)")).toHaveValue("34.75");
+  });
+
   it("uses manual entry for too few minor units and accepts ISO 4217 three-place exact shares", async () => {
     open();
     splitType("exact");

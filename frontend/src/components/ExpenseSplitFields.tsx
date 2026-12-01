@@ -63,6 +63,7 @@ export default function ExpenseSplitFields({ type, currency, cashCurrency, rows,
           <p className="small text-white-50 mb-1">{hint}</p>
           <AllocationBar names={rows.filter((row) => selected.has(row.id)).map((row) => row.name)}
             units={custom.units} total={custom.total} digits={custom.digits} colorFor={allocationColor}
+            step={type === "percentage" ? 10 ** custom.digits : undefined}
             formatValue={(units) => `${splitValue(units, custom.digits, type === "exact")}${unit === "%" ? "%" : ` ${unit}`}`}
             onChange={(index, left, right) => custom.onValuesChange([
               [custom.entries[index].userId, splitValue(left, custom.digits, type === "exact")],
